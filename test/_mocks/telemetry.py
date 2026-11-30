@@ -28,8 +28,13 @@ import datetime
 from typing import Any, Dict, List, Union
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch, Mock
+from packaging.specifiers import SpecifierSet
+from packaging.version import InvalidVersion, Version
 
 from dtagent.context import RUN_ID_KEY, RUN_RESULTS_KEY
+
+# OpenTelemetry SDK versions allowed by requirements.txt
+_OTEL_SDK_VERSIONS = SpecifierSet(">1.39.0,<1.44")
 
 
 class MockTelemetryClient:
@@ -436,8 +441,20 @@ class MockTelemetryClient:
                     "app.version",
                     "app.short_version",
                     "telemetry.exporter.version",
+                    # emitted by newer OpenTelemetry SDKs only, and random per process
+                    "service.instance.id",
                 )
             }
+            # the SDK version depends on the installed OpenTelemetry (any version allowed by requirements.txt)
+            for key, value in cleaned_dict.items():
+                if key.lower() == "telemetry.sdk.version":
+                    try:
+                        Version(value)
+                    except InvalidVersion as e:
+                        raise AssertionError(f"{key} '{value}' is not a valid semantic version") from e
+                    if not _OTEL_SDK_VERSIONS.contains(value):
+                        raise AssertionError(f"{key} '{value}' is not in range {_OTEL_SDK_VERSIONS}")
+                    cleaned_dict[key] = "<<SEMVER>>"
             return cleaned_dict
 
         def __cleanup_metric_lines(lines: str) -> List[str]:

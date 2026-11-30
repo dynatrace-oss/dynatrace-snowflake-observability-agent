@@ -56,3 +56,4 @@ model:
         - ref: dsoa.heartbeat.window_hours
         - ref: dsoa.heartbeat.export.reported_from
         - ref: dsoa.heartbeat.export.reported_until
+        - ref: dsoa.heartbeat.export.run_ids

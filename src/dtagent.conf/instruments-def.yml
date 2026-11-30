@@ -168,7 +168,7 @@ attributes:
           value: below
           brief: Metric value dropped below the expected lower threshold.
   anomaly.subject:
-    __type: string[]
+    __type: string
     displayName: Anomaly subject
     __description: >-
       High-level category classifying the anomaly subject within its detector.

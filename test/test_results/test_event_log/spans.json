@@ -35,7 +35,7 @@
       "telemetry.exporter.name": "dynatrace.snowagent",
       "telemetry.sdk.language": "python",
       "telemetry.sdk.name": "opentelemetry",
-      "telemetry.sdk.version": "1.40.0",
+      "telemetry.sdk.version": "<<SEMVER>>",
       "deployment.environment.name": "TEST"
     }
   },
@@ -75,7 +75,7 @@
       "telemetry.exporter.name": "dynatrace.snowagent",
       "telemetry.sdk.language": "python",
       "telemetry.sdk.name": "opentelemetry",
-      "telemetry.sdk.version": "1.40.0",
+      "telemetry.sdk.version": "<<SEMVER>>",
       "deployment.environment.name": "TEST"
     }
   }
