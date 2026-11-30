@@ -908,8 +908,10 @@ aligned in time on the tenant.
 - Every report covers the interval since the previous _successful_ one, not a fixed window (`plugins.heartbeat.window_hours` applies to task
   runs only). The heartbeat marks the rows it reported (`REPORTED_TS`) only once its own telemetry was delivered, so a missed or failed
   heartbeat is followed by one that also reports the missed interval; the rows carry `dsoa.heartbeat.export.reported_from` and
-  `dsoa.heartbeat.export.reported_until`. Delivery counts as confirmed when every signal the heartbeat sent delivered at least one record. A
-  report delivered but not marked (for example, when marking failed) is repeated, so `timeseries` sums can count such an interval twice.
+  `dsoa.heartbeat.export.reported_until`. Delivery counts as confirmed when every signal carrying the statistics (logs and metrics)
+  delivered at least one record; other signals are ignored. Exactly the `(run, plugin, signal)` rows that were read are marked
+  (`dsoa.heartbeat.export.run_ids`), so rows added meanwhile are left for the next heartbeat. A report delivered but not marked (for
+  example, when marking failed) is repeated, so `timeseries` sums can count such an interval twice.
 - Rows from the last minute are left for the next heartbeat, and the statistics of the heartbeat's own run appear in the next report.
 - Rows not reported within the retention period are deleted; an outage longer than that loses its statistics.
 - Turn the recording off with `plugins.self_monitoring.export_stats_enabled: false`; set the retention with
@@ -1003,7 +1005,7 @@ plugins:
 
 | Key                                       | Type   | Default                    | Description                                                                                                                                                                                                                        |
 | ----------------------------------------- | ------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugins.heartbeat.window_hours`          | int    | `24`                       | Length (in hours) of the rolling window, ending at the heartbeat run, over which expected and actual task runs are compared.                                                                                                       |
+| `plugins.heartbeat.window_hours`          | int    | `24`                       | Length (in hours, capped at 168 - the history `TASK_HISTORY()` keeps) of the rolling window, ending at the heartbeat run, over which expected and actual task runs are compared.                                                   |
 | `plugins.heartbeat.schedule`              | string | `USING CRON 0 6 * * * UTC` | Cron schedule for the heartbeat task. With the default window, a daily run covers the previous 24 hours; keep the window in line with the schedule.                                                                                |
 | `plugins.heartbeat.report_via_user_agent` | bool   | `true`                     | Report the heartbeat summary (expected and delivered records per signal, expected and successful task runs) also in the `User-Agent` of small dedicated requests to Dynatrace, which is routed to the DSOA self-monitoring tenant. |
 | `plugins.heartbeat.is_disabled`           | bool   | `false`                    | Set to `true` to disable this plugin entirely.                                                                                                                                                                                     |

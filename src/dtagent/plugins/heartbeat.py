@@ -31,7 +31,6 @@ import logging
 import datetime
 from typing import Tuple, Dict, Optional, List, Generator, Any
 from zoneinfo import ZoneInfo, available_timezones
-from croniter import croniter
 from dtagent.plugins import Plugin
 from dtagent.otel.export_stats import ExportStatsCollector
 from dtagent.otel.otel_manager import OtelManager
@@ -41,6 +40,8 @@ from dtagent.context import RUN_PLUGIN_KEY, RUN_RESULTS_KEY, RUN_ID_KEY  # COMPI
 
 ##region ------------------ MEASUREMENT SOURCE: HEARTBEAT --------------------------------
 
+# signals the heartbeat sends its export statistics with (log lines and metrics): their delivery decides whether the statistics are marked as reported
+_EXPORT_STATS_SIGNALS = ("logs", "metrics")
 _T_HEARTBEAT = "call DTAGENT_DB.APP.F_HEARTBEAT_INSTRUMENTED()"
 _T_HEARTBEAT_EXPORTS = "call DTAGENT_DB.APP.F_HEARTBEAT_EXPORTS_INSTRUMENTED()"
 
@@ -79,6 +80,8 @@ def _expected_cron_runs(schedule: str, window_hours: float, now: Optional[dateti
     Returns:
         Optional[int]: number of scheduled runs in the (now - window_hours, now] window
     """
+    from croniter import croniter  # imported lazily: only schedules of this plugin need it, a missing package must not break the agent
+
     # croniter understands neither the USING CRON prefix nor the trailing time zone: strip both, apply the time zone to the window
     parts = _CRON_PREFIX.sub("", schedule).split()
     if len(parts) < 2:  # an expression and a time zone are both required
@@ -223,8 +226,8 @@ class HeartbeatPlugin(Plugin):
     PLUGIN_NAME = "heartbeat"
     PLUGIN_CONTEXTS: tuple = ("heartbeat", "heartbeat_exports")
 
-    # cut-off up to which the export statistics read by the current run report; they are marked as reported once delivered
-    _export_stats_reported_until: Optional[str] = None
+    # (plugin, signal, run id) of the export statistics rows read by the current run; they are marked as reported once delivered
+    _export_stats_reported_keys: List[Tuple[str, str, str]] = []
 
     # what the current run reports, aggregated while the rows are processed, to be sent in the User-Agent
     _ua_tasks: Dict[str, int] = {}
@@ -234,7 +237,7 @@ class HeartbeatPlugin(Plugin):
     def _get_table_rows(self, t_data: str) -> Generator[Dict, None, None]:
         """Adds the cron/interval based expected_runs to rows delivered by APP.F_HEARTBEAT_INSTRUMENTED();
         rows of the export statistics (APP.F_HEARTBEAT_EXPORTS_INSTRUMENTED()) are passed through as they are,
-        remembering the cut-off up to which they report, to mark it as reported once they were delivered
+        remembering which rows they report, to mark exactly these as reported once they were delivered
         """
         for row_dict in super()._get_table_rows(t_data):
             if t_data == _T_HEARTBEAT:
@@ -243,9 +246,13 @@ class HeartbeatPlugin(Plugin):
                 yield row_dict
                 continue
             if t_data == _T_HEARTBEAT_EXPORTS:
-                until = _as_dict(row_dict.get("ATTRIBUTES")).get("dsoa.heartbeat.export.reported_until")
-                if until:
-                    self._export_stats_reported_until = until
+                dimensions = _as_dict(row_dict.get("DIMENSIONS"))
+                run_ids = _as_dict(row_dict.get("ATTRIBUTES")).get("dsoa.heartbeat.export.run_ids") or []
+                if isinstance(run_ids, str):
+                    run_ids = json.loads(run_ids)
+                plugin, signal = dimensions.get("dsoa.export.plugin"), dimensions.get("dsoa.export.signal")
+                if plugin and signal:
+                    self._export_stats_reported_keys.extend((plugin, signal, str(run_id)) for run_id in run_ids)
                 self._aggregate_exports(row_dict)
             yield row_dict
 
@@ -328,20 +335,25 @@ class HeartbeatPlugin(Plugin):
         """
         from dtagent import LOG  # COMPILE_REMOVE
 
-        until = self._export_stats_reported_until
-        if not until:
+        keys = self._export_stats_reported_keys
+        if not keys:
             return
 
         # logs are exported by a background thread: delivering them now makes the delivery check below reliable
         self._logs.flush_logs()
-        if not ExportStatsCollector.delivery_confirmed(run_id):
+        if not getattr(self._metrics, "NOT_ENABLED", False):
+            self._metrics.flush_metrics()
+        # only the signals that carry the export statistics count: an unrelated signal that keeps failing (e.g. events) must not block marking
+        if not ExportStatsCollector.delivery_confirmed(run_id, signals=_EXPORT_STATS_SIGNALS):
             LOG.warning("Export statistics were not marked as reported: delivery of the heartbeat telemetry could not be confirmed")
             return
 
         try:
+            # exactly the (plugin, signal, run id) rows that were read: rows that arrived in the meantime stay for the next heartbeat
             self._session.sql(
-                "update DTAGENT_DB.STATUS.EXPORT_STATS set REPORTED_TS = current_timestamp() where REPORTED_TS is null and RUN_TS <= ?::timestamp_ltz",
-                params=[until],
+                "update DTAGENT_DB.STATUS.EXPORT_STATS set REPORTED_TS = current_timestamp() where REPORTED_TS is null "
+                "and (PLUGIN || '|' || SIGNAL || '|' || coalesce(RUN_ID, '')) in (select f.value::varchar from table(flatten(input => parse_json(?))) f)",
+                params=[json.dumps(["|".join(key) for key in keys])],
             ).collect()
         except Exception as e:  # pylint: disable=broad-except
             LOG.warning("Unable to mark export statistics as reported: %s", e)
@@ -413,7 +425,7 @@ class HeartbeatPlugin(Plugin):
             }
         """
         results: Dict[str, Dict[str, int]] = {}
-        self._export_stats_reported_until = None
+        self._export_stats_reported_keys = []
         self._ua_tasks, self._ua_exports, self._ua_task_runs = {}, {}, {}
 
         if not contexts or "heartbeat" in contexts:

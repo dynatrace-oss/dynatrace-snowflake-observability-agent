@@ -27,7 +27,8 @@
 --  The agent fills the table after every run; HeartbeatPlugin marks the rows it reported (REPORTED_TS) once they were delivered,
 --  so a heartbeat that did not run or could not deliver is followed by one that reports the missed interval as well.
 --  Attempted and delivered are read from the same rows, so delivered / attempted is an accurate success rate.
---  Every row carries dsoa.heartbeat.export.reported_until, the cut-off HeartbeatPlugin marks as reported.
+--  Every row carries dsoa.heartbeat.export.reported_from / reported_until (the interval it covers, usable to deduplicate a report that
+--  was delivered but not marked) and dsoa.heartbeat.export.run_ids: HeartbeatPlugin marks exactly the (run, plugin, signal) rows it read.
 --
 use role DTAGENT_OWNER; use database DTAGENT_DB; use warehouse DTAGENT_WH;
 
@@ -57,6 +58,8 @@ begin
                 s.SIGNAL                                                                        as SIGNAL,
                 sum(s.ATTEMPTED)                                                                as ATTEMPTED,
                 sum(s.DELIVERED)                                                                as DELIVERED,
+                -- the exact runs that are reported: only their rows are marked as reported, never rows that arrived after this read
+                array_agg(distinct coalesce(s.RUN_ID, ''))                                      as RUN_IDS,
                 -- ISO 8601 with nanoseconds and offset: HeartbeatPlugin hands the cut-off back to Snowflake as it is, without losing precision
                 to_varchar(min(s.RUN_TS), 'YYYY-MM-DD"T"HH24:MI:SS.FF9TZH:TZM')                 as REPORTED_FROM,
                 to_varchar(:CUTOFF, 'YYYY-MM-DD"T"HH24:MI:SS.FF9TZH:TZM')                       as REPORTED_UNTIL
@@ -75,7 +78,8 @@ begin
             )                                                                                   as DIMENSIONS,
             OBJECT_CONSTRUCT(
                 'dsoa.heartbeat.export.reported_from',  c.REPORTED_FROM,
-                'dsoa.heartbeat.export.reported_until', c.REPORTED_UNTIL
+                'dsoa.heartbeat.export.reported_until', c.REPORTED_UNTIL,
+                'dsoa.heartbeat.export.run_ids',        c.RUN_IDS
             )                                                                                   as ATTRIBUTES,
             OBJECT_CONSTRUCT(
                 'dsoa.heartbeat.export.attempted',      c.ATTEMPTED,

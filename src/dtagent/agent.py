@@ -149,8 +149,9 @@ class DynatraceSnowAgent(AbstractDynatraceSnowAgentConnector):
 
             c_source = _get_plugin_class(plugin_name)
             run_id = str(uuid.uuid4().hex)
-            ExportStatsCollector.set_plugin(plugin_name, run_id)  # export statistics are attributed to the plugin that is running
-            OtelManager.set_current_plugin(plugin_name)  # the plugin is reported in the User-Agent of every request
+            if inspect.isclass(c_source):  # a name that is not a plugin must not be attributed any statistics or User-Agent segment
+                ExportStatsCollector.set_plugin(plugin_name, run_id)  # export statistics are attributed to the plugin that is running
+                OtelManager.set_current_plugin(plugin_name)  # the plugin is reported in the User-Agent of every request
 
             if inspect.isclass(c_source) and contexts:
                 known_contexts = getattr(c_source, "PLUGIN_CONTEXTS", ())

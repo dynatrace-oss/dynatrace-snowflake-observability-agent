@@ -112,6 +112,15 @@ attributes:
       - heartbeat_exports
     __example: "2026-11-24T05:59:00.000000000+00:00"
     __description: "The time up to which export statistics are included in the report."
+  dsoa.heartbeat.export.run_ids:
+    __type: array
+    displayName: Heartbeat export statistics run ids
+    __stability: stable
+    __context_names:
+      - heartbeat_exports
+    __example:
+      - "3f1c9a0e5b7d4c2e8a6f1d0b9c8e7a65"
+    __description: "Ids of the agent runs whose export statistics are included in the report; exactly these rows are marked as reported."
 dimensions:
   db.namespace:
     __semdict: ref

@@ -132,20 +132,27 @@ class ExportStatsCollector:
             ]
 
     @staticmethod
-    def delivery_confirmed(run_id: str) -> bool:
-        """Tells whether the records of a run reached Dynatrace: something was attempted and every signal delivered at least one record.
+    def delivery_confirmed(run_id: str, signals: Optional[Tuple[str, ...]] = None) -> bool:
+        """Tells whether the records of a run reached Dynatrace: something was attempted and every considered signal delivered at least one record.
 
         A heuristic used to decide whether data kept for later reporting can be considered reported: a signal without any delivered
         record means its requests failed, while a few rejected records (partial success) do not mean the endpoint was unreachable.
 
         Args:
-            run_id (str): Run id of the plugin execution.
+            run_id (str):                       Run id of the plugin execution.
+            signals (Optional[Tuple[str, ...]]): Signals that carry the data in question; the others are ignored, so that an unrelated
+                                                signal that keeps failing cannot block the confirmation.  ``None`` considers all signals.
 
         Returns:
-            bool: ``True`` if records were attempted and none of the signals ended up with zero delivered records.
+            bool: ``True`` if records of the considered signals were attempted and none of them ended up with zero delivered records.
         """
+        considered = None if signals is None else set(signals)
         with ExportStatsCollector._lock:
-            run_counts = [counts for (_, run, _), counts in ExportStatsCollector._counts.items() if run == run_id]
+            run_counts = [
+                counts
+                for (_, run, signal), counts in ExportStatsCollector._counts.items()
+                if run == run_id and (considered is None or signal in considered)
+            ]
         return any(counts["attempted"] for counts in run_counts) and all(
             counts["delivered"] > 0 for counts in run_counts if counts["attempted"] > 0
         )

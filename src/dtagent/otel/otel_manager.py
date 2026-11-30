@@ -259,8 +259,9 @@ class OtelManager:
         """Sends a minimal request whose only purpose is to carry the given segments in its User-Agent (routed to the self-monitoring tenant).
 
         The request is independent of the exporters: it is not counted in the export statistics or the failure counter,
-        and a failure never raises.  Only the User-Agent matters, so the status of the response does not: the (empty) body is rejected
-        by the endpoint, which does not keep the User-Agent from being routed.
+        and a failure never raises.  The (empty) body is rejected by the endpoint with ``400``, which does not keep the User-Agent from being
+        routed: the report relies on that, so only ``2xx`` and ``400`` count as sent.  Any other status (``401``/``403`` for a bad token,
+        ``5xx``, a proxy error page) means the request was most likely not routed by its User-Agent.
 
         Args:
             url (str):                              Metrics ingest URL.
@@ -270,7 +271,7 @@ class OtelManager:
             shrink_key (Optional[str]):             Segment to shorten if necessary, see :meth:`build_user_agent`.
 
         Returns:
-            bool: ``True`` if the request was sent and answered (with any status), ``False`` if it could not be sent
+            bool: ``True`` if the request was answered with ``2xx`` or ``400``, ``False`` if it could not be sent or was answered otherwise
         """
         from dtagent import LOG  # COMPILE_REMOVE
 
@@ -282,8 +283,11 @@ class OtelManager:
                 data=USER_AGENT_REPORT_PAYLOAD,
                 timeout=timeout,
             )
-            LOG.debug("User-Agent report sent, response: %s", response.status_code)
-            return True
+            if 200 <= response.status_code < 300 or response.status_code == 400:
+                LOG.debug("User-Agent report sent, response: %s", response.status_code)
+                return True
+            LOG.warning("User-Agent report was answered with an unexpected status %s", response.status_code)
+            return False
         except requests.RequestException as e:
             LOG.warning("Unable to send the User-Agent report: %s", e)
             return False

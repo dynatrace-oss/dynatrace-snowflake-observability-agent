@@ -167,11 +167,11 @@ class TestUserAgent:
         ua = OtelManager.build_user_agent({"tk": "x", "exp": "9" * 30, "ok": "9" * 12}, report=True, shrink_key="tk")
         assert len(ua) <= MAX_USER_AGENT_LENGTH and "tk=" not in ua
 
-    def test_report_answered_with_any_status_counts_as_sent(self):
-        """Report answered with any status counts as sent, as only its User-Agent matters."""
-        for status in (202, 400, 401, 500):
-            with patch("dtagent.otel.otel_manager.requests.post", return_value=Mock(status_code=status, text="bad")):
-                assert OtelManager.send_user_agent_report("https://t/metrics", "tok", {"hb": "l"}) is True
+    @pytest.mark.parametrize("status,sent", [(202, True), (400, True), (401, False), (403, False), (500, False), (503, False)])
+    def test_report_counts_as_sent_only_for_2xx_or_400(self, status, sent):
+        """Only 2xx and the expected 400 (empty body) mean the report was routed by its User-Agent."""
+        with patch("dtagent.otel.otel_manager.requests.post", return_value=Mock(status_code=status, text="bad")):
+            assert OtelManager.send_user_agent_report("https://t/metrics", "tok", {"hb": "l"}) is sent
         assert OtelManager.get_current_fail_count() == 0  # a rejected report does not count as a failed export
 
     def test_report_that_cannot_be_sent_is_swallowed(self):

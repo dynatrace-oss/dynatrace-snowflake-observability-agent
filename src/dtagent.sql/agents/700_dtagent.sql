@@ -36,15 +36,16 @@ create or replace procedure DTAGENT_DB.APP.DTAGENT(sources array)
 returns object
 language python
 runtime_version = '3.13'
+artifact_repository = snowflake.snowpark.anaconda_shared_repository
 packages = (
-    'requests',
+    'requests>=2.33.0',
     'pandas',
     'tzlocal',
-    'croniter',
-    'snowflake-snowpark-python',
-    'opentelemetry-api==1.40.0',
-    'opentelemetry-sdk==1.40.0',
-    'opentelemetry-exporter-otlp-proto-http==1.40.0'
+    'croniter>=6.0.0,<7.0.0',
+    'snowflake-snowpark-python>=1.49.0',
+    'opentelemetry-api>1.39.0,<1.44',
+    'opentelemetry-sdk>1.39.0,<1.44',
+    'opentelemetry-exporter-otlp-proto-http>1.39.0,<1.44'
 )
 handler = 'main'
 external_access_integrations = (DTAGENT_API_INTEGRATION)

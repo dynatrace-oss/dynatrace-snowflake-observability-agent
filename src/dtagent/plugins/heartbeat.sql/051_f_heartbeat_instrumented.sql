@@ -61,7 +61,9 @@ declare
     V_SKIPPED       int;
     V_CANCELLED     int;
 begin
-    WINDOW_HOURS := (select DTAGENT_DB.CONFIG.F_GET_CONFIG_VALUE('plugins.heartbeat.window_hours', 24)::int);
+    -- INFORMATION_SCHEMA.TASK_HISTORY() keeps 7 days (168 hours) only: a longer window would silently undercount the runs,
+    -- so the window is capped here and the effective one is reported (dsoa.heartbeat.window_hours, used for expected runs as well)
+    WINDOW_HOURS := (select least(greatest(DTAGENT_DB.CONFIG.F_GET_CONFIG_VALUE('plugins.heartbeat.window_hours', 24)::int, 1), 168));
 
     -- SHOW TASKS must be the last statement before the query reading its result; scoped to this instance's schema only
     -- the optional admin scope (grants / cleanup tasks) is a deploy-time choice: the block below is stripped from the deployed
@@ -81,7 +83,7 @@ begin
     res_tasks := (
         select "name" as TASK_NAME
         from table(result_scan(:QID))
-        where "database_name" = upper('DTAGENT_DB') and "schema_name" = 'APP' and "name" like 'TASK_DTAGENT_%'
+        where "database_name" = upper('DTAGENT_DB') and "schema_name" = 'APP' and "name" like 'TASK\\_DTAGENT\\_%' escape '\\'
     );
     for rec in res_tasks do
         V_TASK := rec.TASK_NAME;  -- record fields cannot be referenced directly inside SQL; bind a scripting variable instead
@@ -143,7 +145,7 @@ begin
                 lower("state")  as STATE,
                 "schedule"      as SCHEDULE
             from table(result_scan(:QID))
-            where "database_name" = upper('DTAGENT_DB') and "schema_name" = 'APP' and "name" like 'TASK_DTAGENT_%'
+            where "database_name" = upper('DTAGENT_DB') and "schema_name" = 'APP' and "name" like 'TASK\\_DTAGENT\\_%' escape '\\'
         ),
         -- runs in the window, collected per task above
         cte_runs as (
