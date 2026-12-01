@@ -52,5 +52,4 @@ groups:
               brief: Share object no longer present in the account (broken shares detection workflow).
         stability: experimental
         brief: High-level category classifying the anomaly subject within its detector.
-        examples:
-          - ['login']
+        examples: [ 'login' ]
