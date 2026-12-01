@@ -135,7 +135,9 @@ EOF
     [ "$status" -eq 0 ]
 
     run ! grep -qi 'drop task if exists' "$TEST_SQL_FILE"
-    run ! grep -qi 'drop procedure if exists' "$TEST_SQL_FILE"
+    # Plugin SQL itself contains legitimate 'drop procedure if exists' statements (renamed/legacy
+    # signatures), so only assert on the objects the cleanup would drop for the disabled plugin.
+    run ! grep -qi 'drop procedure if exists.*TASKS_HANDLER' "$TEST_SQL_FILE"
     run ! grep -qi 'drop view if exists' "$TEST_SQL_FILE"
 }
 
