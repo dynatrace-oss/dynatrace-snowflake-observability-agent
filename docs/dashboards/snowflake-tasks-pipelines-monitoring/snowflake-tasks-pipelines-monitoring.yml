@@ -27,7 +27,7 @@
 #
 id: 5b3a0282-123e-416c-97bb-d8b6063e6323
 name: Snowflake Tasks & Pipelines Monitoring
-version: 26
+version: 21
 variables:
   - key: Accounts
     visible: true

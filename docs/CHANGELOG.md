@@ -9,7 +9,7 @@ All notable changes to this project will be documented in this file.
 >
 > Detailed technical changes and implementation notes are available in the [development log](../.context/devlog/).
 
-## [1.0.1] - Unreleased
+## [1.0.1] - 2026-12-02
 
 ### Changed — workflows post events directly to the Events API
 
@@ -77,6 +77,19 @@ and the `core.tag` multitenancy mechanism:
 - **`plugins.query_history.obfuscation_mode` default value renamed**: the `off` value (no obfuscation)
   is now `none`. Update any explicit `obfuscation_mode: off` configuration entries to `obfuscation_mode: none`;
   the `literals` and `full` values are unchanged.
+
+## [1.0.0.3] - 2026-09-24
+
+### Fixed
+
+- Python scripts enforce OpenTelemetry library version.
+
+## [1.0.0.1] - 2026-08-28
+
+### Fixed
+
+- Installation on Snowflake accounts with `SNOWFLAKE.TELEMETRY.EVENTS` enabled: the `event_log` plugin now correctly discovers and uses the account-level event table instead of the default database-level event table.
+- Python scripts use correct artifact repository on new Snowflake accounts.
 
 ## [1.0.0] - 2026-07-13
 
