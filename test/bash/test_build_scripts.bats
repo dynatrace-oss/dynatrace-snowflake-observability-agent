@@ -61,9 +61,9 @@ setup_file() {
     fi
 
     # Check that SQL files are copied correctly
-    # Check main SQL files - should be exactly 6 files: 00_init.sql, 05_admin_init.sql, 20_setup.sql, 40_config.sql, 70_agents.sql, 80_admin.sql
+    # Check main SQL files - should be exactly 7 files: 00_init.sql, 05_admin_init.sql, 20_setup.sql, 40_config.sql, 70_agents.sql, 80_admin.sql, 90_finalize.sql
     main_sql_count=$(find build -maxdepth 1 -type f -name "*.sql" | wc -l | tr -d ' ')
-    [ "$main_sql_count" -eq 6 ]
+    [ "$main_sql_count" -eq 7 ]
 
     # Verify specific files exist
     [ -f "build/00_init.sql" ]
@@ -72,6 +72,7 @@ setup_file() {
     [ -f "build/40_config.sql" ]
     [ -f "build/70_agents.sql" ]
     [ -f "build/80_admin.sql" ]
+    [ -f "build/90_finalize.sql" ]
 
     # Check 09_upgrade folder
     [ -d "build/09_upgrade" ]
@@ -288,10 +289,10 @@ setup_file() {
     [ "$dashboard_json_count" -gt 0 ]
 
     # Check that specific dashboard JSON files exist (based on dashboard names)
-    [ -n "$(unzip -l "$zip_file" | grep 'dashboards/Costs Monitoring.json')" ]
+    [ -n "$(unzip -l "$zip_file" | grep 'dashboards/Snowflake Costs Monitoring.json')" ]
     [ -n "$(unzip -l "$zip_file" | grep 'dashboards/Snowflake Query Performance.json')" ]
     [ -n "$(unzip -l "$zip_file" | grep 'dashboards/Snowflake Query Quality.json')" ]
-    [ -n "$(unzip -l "$zip_file" | grep 'dashboards/DSOA Self Monitoring.json')" ]
+    [ -n "$(unzip -l "$zip_file" | grep 'dashboards/Snowflake Observability Agent Self-Monitoring.json')" ]
     [ -n "$(unzip -l "$zip_file" | grep 'dashboards/Snowflake Security.json')" ]
 
     # Check that deploy.sh is present
@@ -350,9 +351,9 @@ setup_file() {
     [ -n "$license_file" ]
 
     # Check that there are SQL files in build/
-    # Should have 6 main SQL files in build root
+    # Should have 7 main SQL files in build root (including 90_finalize.sql)
     main_sql_count=$(unzip -l "$zip_file" | grep "build/[^/]*\.sql$" | wc -l | tr -d ' ')
-    [ "$main_sql_count" -eq 6 ]
+    [ "$main_sql_count" -eq 7 ]
 
     # Check specific main SQL files exist
     [ -n "$(unzip -l "$zip_file" | grep "build/00_init.sql")" ]
@@ -361,6 +362,7 @@ setup_file() {
     [ -n "$(unzip -l "$zip_file" | grep "build/40_config.sql")" ]
     [ -n "$(unzip -l "$zip_file" | grep "build/70_agents.sql")" ]
     [ -n "$(unzip -l "$zip_file" | grep "build/80_admin.sql")" ]
+    [ -n "$(unzip -l "$zip_file" | grep "build/90_finalize.sql")" ]
 
     # Check 09_upgrade folder has SQL files
     upgrade_sql_count=$(unzip -l "$zip_file" | grep "build/09_upgrade/.*\.sql$" | wc -l | tr -d ' ')
