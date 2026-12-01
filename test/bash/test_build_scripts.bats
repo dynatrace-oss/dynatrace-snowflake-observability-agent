@@ -72,6 +72,7 @@ setup_file() {
     [ -f "build/40_config.sql" ]
     [ -f "build/70_agents.sql" ]
     [ -f "build/80_admin.sql" ]
+    [ -f "build/90_finalize.sql" ]
 
     # Check 09_upgrade folder
     [ -d "build/09_upgrade" ]
@@ -361,6 +362,7 @@ setup_file() {
     [ -n "$(unzip -l "$zip_file" | grep "build/40_config.sql")" ]
     [ -n "$(unzip -l "$zip_file" | grep "build/70_agents.sql")" ]
     [ -n "$(unzip -l "$zip_file" | grep "build/80_admin.sql")" ]
+    [ -n "$(unzip -l "$zip_file" | grep "build/90_finalize.sql")" ]
 
     # Check 09_upgrade folder has SQL files
     upgrade_sql_count=$(unzip -l "$zip_file" | grep "build/09_upgrade/.*\.sql$" | wc -l | tr -d ' ')
