@@ -38,7 +38,7 @@ analyzing, and detecting anomalies in data processing. It delivers observability
 - [Plugin development guide](docs/PLUGIN_DEVELOPMENT.md)
 - [Appendix and reference](docs/APPENDIX.md)
 
-**Support**
+## Support
 
 This project is officially supported by Dynatrace.
 
