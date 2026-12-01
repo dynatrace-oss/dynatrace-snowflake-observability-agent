@@ -28,7 +28,7 @@
 
 id: ebce348b-6b05-4b2b-9562-d30cdf14dcc3
 name: Snowflake Performance Explorer
-version: 26
+version: 21
 variables:
   - version: 2
     key: Account

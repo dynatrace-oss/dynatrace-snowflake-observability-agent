@@ -9,7 +9,7 @@ All notable changes to this project will be documented in this file.
 >
 > Detailed technical changes and implementation notes are available in the [development log](../.context/devlog/).
 
-## [1.0.1] - Unreleased
+## [1.0.1] - 2026-12-02
 
 ### Changed — workflows post events directly to the Events API
 

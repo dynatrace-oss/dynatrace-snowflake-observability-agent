@@ -27,7 +27,7 @@
 
 id: f245f73a-35f5-4298-8158-2a8aa4611a23
 name: Snowflake Query Performance
-version: 26
+version: 21
 variables:
   - version: 2
     key: Account
