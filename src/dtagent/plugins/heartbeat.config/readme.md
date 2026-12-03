@@ -20,7 +20,7 @@ Expected runs are calculated for cron schedules (`USING CRON ... <time zone>`) a
 
 Log level reflects health: `ERROR` for a missing task; `WARN` for an unexpected, suspended, drifted, or unsupported-schedule task; `INFO` otherwise.
 
-By default, the plugin executes once a day at 06:00 UTC and compares the previous 24 hours.
+By default, the plugin executes once a day at 01:00 UTC and compares the previous 24 hours.
 
 > **Note:** The heartbeat is itself an agent task. If the agent stops running, the heartbeat stops too; detect this in Dynatrace by alerting on the **absence** of `heartbeat` logs for longer than the schedule interval (for example, 26 hours for the default schedule).
 

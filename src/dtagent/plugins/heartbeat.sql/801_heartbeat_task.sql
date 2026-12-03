@@ -27,7 +27,7 @@
 use role DTAGENT_OWNER; use database DTAGENT_DB; use warehouse DTAGENT_WH;
 create or replace task DTAGENT_DB.APP.TASK_DTAGENT_HEARTBEAT
     warehouse = DTAGENT_WH
-    schedule = 'USING CRON 0 6 * * * UTC' -- once a day at 06:00 UTC
+    schedule = 'USING CRON 0 1 * * * UTC' -- once a day at 01:00 UTC
     allow_overlapping_execution = FALSE
 as
     call DTAGENT_DB.APP.DTAGENT(ARRAY_CONSTRUCT('heartbeat'));
