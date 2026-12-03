@@ -9,6 +9,7 @@
 - [Dynamic Tables](#dynamic_tables_info_sec)
 - [Event Log](#event_log_info_sec)
 - [Event Usage](#event_usage_info_sec)
+- [Heartbeat](#heartbeat_info_sec)
 - [Login History](#login_history_info_sec)
 - [Metering](#metering_info_sec)
 - [Org Costs](#org_costs_info_sec)
@@ -99,7 +100,7 @@ Additionally, you can decide to monitor details for queries only with selected e
 fetch logs
 | filter db.system == "snowflake"
 | filter dsoa.run.context == "active_queries"
-| filter deployment.environment == "YOUR_ENV"
+| filter coalesce(deployment.environment.name, deployment.environment) == "YOUR_ENV"
 | sort timestamp asc
 | summarize {
   timestamp = takeFirst(timestamp),
@@ -330,16 +331,14 @@ fetch logs
 ```dql
 timeseries avg(snowflake.table.access.count),
   by: {db.namespace, db.collection.name, snowflake.table.cold_status}
-| filter db.system == "snowflake"
 ```
 
 #### Metrics — days since last access
 
 ```dql
 timeseries avg(snowflake.table.days_since_last_access),
-  by: {db.namespace, db.collection.name}
-| filter db.system == "snowflake"
-| filter snowflake.table.days_since_last_access > 90
+  by: {db.namespace, db.collection.name, snowflake.table.cold_status}
+| filter snowflake.table.cold_status == "cold"
 ```
 
 #### Self-monitoring — plugin performance
@@ -850,6 +849,192 @@ The following tables list the Snowflake objects that this plugin delivers data f
 | ------------------------------------------- | ---- | ---------- |
 | SNOWFLAKE.ACCOUNT_USAGE.EVENT_USAGE_HISTORY | view | SELECT     |
 
+<a name="heartbeat_info_sec"></a>
+
+## The Heartbeat plugin
+
+This plugin is the heartbeat of the Dynatrace Snowflake Observability Agent. Once a day it compares what the agent is configured to run with
+what actually runs in Snowflake.
+
+For every agent task (`TASK_DTAGENT_*`) it reports:
+
+- whether the owning plugin is enabled in the configuration, and the configured schedule,
+- whether the task is deployed in Snowflake, its state (`started`, `suspended`, or `missing`), and its actual schedule,
+- how many runs the schedule implies over the configured window (`expected_runs`) versus how many runs actually happened, split by outcome
+  (succeeded, failed, skipped, cancelled).
+
+Alongside the task health, the plugin reports the **export success rate**: for every plugin and signal (`logs`, `spans`, `metrics`,
+`events`, `davis_events`, `biz_events`) it reports how many records the agent attempted to send to Dynatrace and how many Dynatrace accepted
+since the previous successful report (see [Export success rate](#export-success-rate)).
+
+The plugin also raises flags that make misconfiguration easy to alert on:
+
+- `is_missing` - the task is enabled in the configuration but not deployed,
+- `is_unexpected` - the task is started although it is disabled in the configuration,
+- `is_suspended` - the task is enabled in the configuration but suspended,
+- `has_schedule_drift` - the deployed schedule differs from the configured one,
+- `schedule_supported` - `false` when the expected runs could not be calculated.
+
+Expected runs are calculated for cron schedules (`USING CRON ... <time zone>`) and fixed intervals (for example, `30 MINUTES`). Schedules
+that depend on other tasks (`AFTER ...`) are not supported; such tasks are flagged with `schedule_supported = false` and get no
+`expected_runs`.
+
+Log level reflects health: `ERROR` for a missing task; `WARN` for an unexpected, suspended, drifted, or unsupported-schedule task; `INFO`
+otherwise.
+
+By default, the plugin executes once a day at 01:00 UTC and compares the previous 24 hours.
+
+> **Note:** The heartbeat is itself an agent task. If the agent stops running, the heartbeat stops too; detect this in Dynatrace by alerting
+> on the **absence** of `heartbeat` logs for longer than the schedule interval (for example, 26 hours for the default schedule).
+
+> **Note:** A task that was resumed or suspended during the window is not corrected for: `expected_runs` always covers the whole window.
+> Read coverage together with `dsoa.heartbeat.actual_state`.
+
+## Export success rate
+
+After every run the agent records, for each plugin and signal, how many records it handed over for sending (`attempted`) and how many
+Dynatrace accepted (`delivered`), and keeps them in the `STATUS.EXPORT_STATS` table (30 days by default). The heartbeat sums the rows it has
+not reported yet and reports them in the `heartbeat_exports` context, one row per plugin and signal, as the metrics
+`dsoa.heartbeat.export.attempted` and `dsoa.heartbeat.export.delivered` with the dimensions `dsoa.export.plugin` and `dsoa.export.signal`.
+
+Both numbers come from the same rows, so `delivered / attempted` is an accurate success rate and does not depend on how the numbers are
+aligned in time on the tenant.
+
+- Every record is counted once as attempted, no matter how many times its sending was retried. Events that could not be sent are kept and
+  resent; they are counted as attempted only once.
+- Records that Dynatrace rejected, also in partially successful requests, are not counted as delivered.
+- Counts are persisted in Snowflake after the run, so runs during which Dynatrace was unreachable are reported by the next successful
+  heartbeat.
+- Every report covers the interval since the previous _successful_ one, not a fixed window (`plugins.heartbeat.window_hours` applies to task
+  runs only). The heartbeat marks the rows it reported (`REPORTED_TS`) only once its own telemetry was delivered, so a missed or failed
+  heartbeat is followed by one that also reports the missed interval; the rows carry `dsoa.heartbeat.export.reported_from` and
+  `dsoa.heartbeat.export.reported_until`. Delivery counts as confirmed when every signal carrying the statistics (logs and metrics)
+  delivered at least one record; other signals are ignored. Exactly the `(run, plugin, signal)` rows that were read are marked
+  (`dsoa.heartbeat.export.run_ids`), so rows added meanwhile are left for the next heartbeat. A report delivered but not marked (for
+  example, when marking failed) is repeated, so `timeseries` sums can count such an interval twice.
+- Rows from the last minute are left for the next heartbeat, and the statistics of the heartbeat's own run appear in the next report.
+- Rows not reported within the retention period are deleted; an outage longer than that loses its statistics.
+- Turn the recording off with `plugins.self_monitoring.export_stats_enabled: false`; set the retention with
+  `plugins.self_monitoring.export_stats_retention_days` (default `30`).
+
+## Multitenancy
+
+Task names do not contain the multitenancy `TAG`, so several agent instances in one Snowflake account have identically named tasks. Run
+counts are therefore restricted to this instance's database and `APP` schema, and every row carries `db.namespace` (the instance's database)
+as a dimension. `deployment.environment.name` (and `deployment.environment.tag` when `core.tag` is set) are attached by the agent to every
+log and metric like for any other plugin.
+
+## Querying in Dynatrace
+
+Tasks that need attention:
+
+```dql
+fetch logs
+| filter db.system == "snowflake" and dsoa.run.plugin == "heartbeat"
+| filter dsoa.heartbeat.is_missing == true or dsoa.heartbeat.is_unexpected == true
+    or dsoa.heartbeat.is_suspended == true or dsoa.heartbeat.has_schedule_drift == true
+| fields timestamp, dsoa.heartbeat.task, dsoa.heartbeat.actual_state, dsoa.heartbeat.configured_schedule, dsoa.heartbeat.actual_schedule
+| sort timestamp desc
+```
+
+Run coverage per task:
+
+```dql
+timeseries {
+    expected = sum(dsoa.heartbeat.expected_runs),
+    succeeded = sum(dsoa.heartbeat.runs.succeeded)
+  },
+  by: { dsoa.heartbeat.task, deployment.environment.name }
+```
+
+Export success rate per plugin and signal:
+
+```dql
+timeseries {
+    attempted = sum(dsoa.heartbeat.export.attempted),
+    delivered = sum(dsoa.heartbeat.export.delivered)
+  },
+  by: { dsoa.export.plugin, dsoa.export.signal, deployment.environment.name }
+| fieldsAdd success_rate_pct = 100 * delivered[] / attempted[]
+```
+
+## Heartbeat summary in the User-Agent
+
+Unless `plugins.heartbeat.report_via_user_agent` is `false`, the plugin also reports a summary in the `User-Agent` of small dedicated
+requests to Dynatrace (empty requests to the metrics endpoint, which answers `400`; only their `User-Agent` matters, and it is routed all
+the same; they are separate from the plugin's own telemetry), which is routed to the DSOA self-monitoring tenant. The `User-Agent` is cut to
+64 characters there, so there is one request per report and each report is complete on its own: filter by `hb` and add up. A report has no
+`plugin` segment and its environment is cut to 16 characters; the time of the report is the time the request arrived.
+
+```text
+dsoa/1.0.0;env=PROD;hb=t;exp=48;ok=47;fail=1
+dsoa/1.0.0;env=PROD;hb=l;exp=1200;dlv=1198
+dsoa/1.0.0;env=PROD;tk=query_history;exp=48;ok=47
+```
+
+- `hb=t` - task runs: `exp` expected, `ok` succeeded and `fail` failed runs in the configured window (`plugins.heartbeat.window_hours`;
+  window total: use the latest report).
+- `hb=l|s|m|e|d|b` - records of a signal (logs, spans, metrics, events, davis events, biz events): `exp` attempted and `dlv` delivered since
+  the previous report (delta: sum the reports).
+- `tk=<task>` - task completion, one report per task: `exp` how many times the task should have run (left out when its schedule cannot be
+  evaluated) and `ok` how many times it succeeded in the configured window (window total: use the latest report). The task name is the name
+  of the task without the `TASK_DTAGENT_` prefix, in lower case, and is shortened, when necessary, so that the counts fit. Tasks that are
+  neither expected to run nor ran are not reported. The reports are sent one after another, and sending stops at the first one that cannot
+  be sent (connection error or timeout); the status of the response does not matter.
+
+[Show semantics for this plugin](SEMANTICS.md#heartbeat_semantics_sec)
+
+### Heartbeat default configuration
+
+To disable this plugin, set `IS_DISABLED` to `true`.
+
+In case the global property `PLUGINS.DISABLED_BY_DEFAULT` is set to `true`, you need to explicitly set `IS_ENABLED` to `true` to enable
+selected plugins; `IS_DISABLED` is not checked then.
+
+```yaml
+plugins:
+  heartbeat:
+    schedule: USING CRON 0 1 * * * UTC
+    window_hours: 24
+    is_disabled: false
+    report_via_user_agent: true
+    telemetry:
+      - metrics
+      - logs
+```
+
+| Key                                       | Type   | Default                    | Description                                                                                                                                                                                                                        |
+| ----------------------------------------- | ------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugins.heartbeat.window_hours`          | int    | `24`                       | Length (in hours, capped at 168 - the history `TASK_HISTORY()` keeps) of the rolling window, ending at the heartbeat run, over which expected and actual task runs are compared.                                                   |
+| `plugins.heartbeat.schedule`              | string | `USING CRON 0 1 * * * UTC` | Cron schedule for the heartbeat task. With the default window, a daily run covers the previous 24 hours; keep the window in line with the schedule.                                                                                |
+| `plugins.heartbeat.report_via_user_agent` | bool   | `true`                     | Report the heartbeat summary (expected and delivered records per signal, expected and successful task runs) also in the `User-Agent` of small dedicated requests to Dynatrace, which is routed to the DSOA self-monitoring tenant. |
+| `plugins.heartbeat.is_disabled`           | bool   | `false`                    | Set to `true` to disable this plugin entirely.                                                                                                                                                                                     |
+| `plugins.heartbeat.telemetry`             | list   | `["metrics", "logs"]`      | Telemetry types to emit. Remove items to suppress specific output types.                                                                                                                                                           |
+
+> **Note:** `TASK_HISTORY()` is queried with a result limit of 10,000 rows. On accounts where the agent tasks together run more often than
+> that within the window, the counts are truncated; shorten `window_hours` in that case.
+
+### Heartbeat bill of materials
+
+The following tables list the Snowflake objects that this plugin delivers data from or references.
+
+#### Objects delivered by the `Heartbeat` plugin
+
+| Name                                              | Type      |
+| ------------------------------------------------- | --------- |
+| DTAGENT_DB.APP.F_HEARTBEAT_INSTRUMENTED()         | procedure |
+| DTAGENT_DB.APP.F_HEARTBEAT_EXPORTS_INSTRUMENTED() | procedure |
+| DTAGENT_DB.CONFIG.UPDATE_HEARTBEAT_CONF()         | procedure |
+| DTAGENT_DB.APP.TASK_DTAGENT_HEARTBEAT             | task      |
+
+#### Objects referenced by the `Heartbeat` plugin
+
+| Name                                         | Type     | Privileges |
+| -------------------------------------------- | -------- | ---------- |
+| DTAGENT_DB.CONFIG.CONFIGURATIONS             | table    | SELECT     |
+| DTAGENT_DB.STATUS.EXPORT_STATS               | table    | SELECT     |
+| DTAGENT_DB.INFORMATION_SCHEMA.TASK_HISTORY() | function | USAGE      |
+
 <a name="login_history_info_sec"></a>
 
 ## The Login History plugin
@@ -866,7 +1051,7 @@ Provides detail about logins history as well as sessions history in form of logs
 - reason of ending the session, and
 - version used by the client.
 
-Additionally, when login error is reported, a `CUSTOM_ALERT` event is sent.
+Failed-login alerts are no longer sent as events by this plugin; alerting is provided by the Data Observability app.
 
 [Show semantics for this plugin](SEMANTICS.md#login_history_semantics_sec)
 
@@ -1323,7 +1508,7 @@ plugins:
     max_entries: 0
     max_lookback_minutes: 120
     cache_ttl_hours: 4
-    obfuscation_mode: "off"
+    obfuscation_mode: "none"
     track_ddl_changes: false
     include_warehouses: []
     exclude_warehouses:
@@ -1387,10 +1572,10 @@ The plugin supports signal protection to prevent overload on high-volume Snowfla
 
 - `plugins.query_history.obfuscation_mode`: Controls query text obfuscation before data is sent to Dynatrace. Applies to `db.query.text` on
   spans and `snowflake.error.message` on failed queries. Valid values:
-  - `off` (default) — no obfuscation, full query text is forwarded unchanged.
+  - `none` (default) — no obfuscation, full query text is forwarded unchanged.
   - `literals` — replaces single-quoted string literals and standalone numeric literals with `?`. SQL structure and identifiers are
     preserved.
-  - `full` — replaces the entire query text (and error message) with `[OBFUSCATED]`. Invalid values fall back to `off`.
+  - `full` — replaces the entire query text (and error message) with `[OBFUSCATED]`. Invalid values fall back to `none`.
 
 ### Query History bill of materials
 
@@ -1447,8 +1632,9 @@ This plugin:
 - logs an error if an account-level monitor setup is missing,
 - logs a warning if a warehouse is not monitored at all,
 - sends events on all new activities of monitors and warehouses, and
-- fires Davis events when a resource monitor's credit usage crosses configurable thresholds (info / warn / critical / exhausted bands) and
-  resolves them automatically when usage drops back below the threshold.
+- reports quota consumption as `snowflake.credits.quota.*` metrics.
+
+Quota threshold alerts are no longer sent as Davis events by this plugin; alerting is provided by the Data Observability app.
 
 [Show semantics for this plugin](SEMANTICS.md#resource_monitors_semantics_sec)
 
@@ -1469,15 +1655,6 @@ plugins:
       - metrics
       - events
       - biz_events
-    credits_quota_thresholds:
-      # Default alert bands (% of quota used). Must be monotonically increasing, all values in (0, 100].
-      # Band assignment is positional: index 0 = info, 1 = warn, 2 = critical, 3 = exhausted.
-      defaults: [50, 80, 90, 100]
-      # Per-monitor overrides — key is the resource monitor name (uppercase).
-      # Invalid overrides fall back to defaults with an ERROR log.
-      overrides: {}
-      # How often (minutes) ACTIVE keep-alive events are re-sent while quota remains in an alert band.
-      active_keepalive_timeout_minutes: 60
 ```
 
 ### Resource Monitors bill of materials
@@ -1486,16 +1663,15 @@ The following tables list the Snowflake objects that this plugin delivers data f
 
 #### Objects delivered by the `Resource Monitors` plugin
 
-| Name                                               | Type            |
-| -------------------------------------------------- | --------------- |
-| DTAGENT_DB.APP.TMP_RESOURCE_MONITORS               | transient table |
-| DTAGENT_DB.APP.TMP_WAREHOUSES                      | transient table |
-| DTAGENT_DB.APP.V_RESOURCE_MONITORS                 | view            |
-| DTAGENT_DB.APP.V_WAREHOUSES                        | view            |
-| DTAGENT_DB.APP.P_REFRESH_RESOURCE_MONITORS()       | procedure       |
-| DTAGENT_DB.CONFIG.UPDATE_RESOURCE_MONITORS_CONF()  | procedure       |
-| DTAGENT_DB.STATUS.RESOURCE_MONITOR_THRESHOLD_STATE | table           |
-| DTAGENT_DB.APP.TASK_DTAGENT_RESOURCE_MONITORS      | task            |
+| Name                                              | Type            |
+| ------------------------------------------------- | --------------- |
+| DTAGENT_DB.APP.TMP_RESOURCE_MONITORS              | transient table |
+| DTAGENT_DB.APP.TMP_WAREHOUSES                     | transient table |
+| DTAGENT_DB.APP.V_RESOURCE_MONITORS                | view            |
+| DTAGENT_DB.APP.V_WAREHOUSES                       | view            |
+| DTAGENT_DB.APP.P_REFRESH_RESOURCE_MONITORS()      | procedure       |
+| DTAGENT_DB.CONFIG.UPDATE_RESOURCE_MONITORS_CONF() | procedure       |
+| DTAGENT_DB.APP.TASK_DTAGENT_RESOURCE_MONITORS     | task            |
 
 #### Objects referenced by the `Resource Monitors` plugin
 
@@ -1697,7 +1873,7 @@ The following tables list the Snowflake objects that this plugin delivers data f
 | DTAGENT_DB.APP.V_SNOWPIPES_USAGE_HISTORY_INSTRUMENTED | view            |                                                                                           |
 | DTAGENT_DB.APP.P_GRANT_MONITOR_SNOWPIPES()            | procedure       |                                                                                           |
 | DTAGENT_DB.CONFIG.UPDATE_SNOWPIPES_CONF()             | procedure       |                                                                                           |
-| DTAGENT_DB.APP.TASK_DTAGENT_SNOWPIPES                 | task            | Fast-mode (\*/5)                                                                          |
+| DTAGENT_DB.APP.TASK_DTAGENT_SNOWPIPES                 | task            | Fast-mode (*/5)                                                                           |
 | DTAGENT_DB.APP.TASK_DTAGENT_SNOWPIPES_HISTORY         | task            | Deep-mode (hourly)                                                                        |
 | DTAGENT_DB.APP.TASK_DTAGENT_SNOWPIPES_GRANTS          | task            | (Admin scope only) Admin task owned by DTAGENT_ADMIN to grant MONITOR privileges on pipes |
 
@@ -1935,8 +2111,8 @@ The following tables list the Snowflake objects that this plugin delivers data f
 
 ## The Trust Center plugin
 
-Delivers new findings reported (within the last 24 hours) by Snowflake Trust Center as log entries. For findings with `CRITICAL` severity,
-`CUSTOM_ALERT` event is sent to Dynatrace.
+Delivers new findings reported (within the last 24 hours) by Snowflake Trust Center as log entries. Findings with `CRITICAL` severity are no
+longer sent as `CUSTOM_ALERT` events; alerting is provided by the Data Observability app.
 
 This plugin provides information on:
 
@@ -1962,7 +2138,6 @@ plugins:
     telemetry:
       - metrics
       - logs
-      - events
       - biz_events
 ```
 

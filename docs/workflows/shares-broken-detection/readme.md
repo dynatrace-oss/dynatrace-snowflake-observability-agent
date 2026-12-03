@@ -4,7 +4,7 @@ Monitors inbound Snowflake shares for three silent failure modes: shares that ha
 UNAVAILABLE, shares that have silently disappeared (no report in the last 2 hours despite
 activity in the last 7 days), and shares whose table row counts have dropped abnormally
 below the learned seasonal baseline. All detection paths emit Dynatrace events for alerting.
-Complements the [Shares & Governance Dashboard](../../dashboards/shares-governance/readme.md).
+Complements the [Snowflake Shares & Governance](../../dashboards/snowflake-shares-governance/readme.md) dashboard.
 
 ## Overview
 
@@ -39,7 +39,7 @@ Complements the [Shares & Governance Dashboard](../../dashboards/shares-governan
    Dynatrace event payloads. DQL results are mapped directly; Davis AI results use the
    standard `raisedAlerts` pattern.
 
-1. **`ingest_share_events`** — Sends each event to Dynatrace via the Environment V2 Events API.
+1. **`ingest_share_events`** — Sends each event to Dynatrace via a direct POST to the Events API v2 (`/platform/classic/environment-api/v2/events/ingest`).
 
 ## Telemetry Source
 
@@ -64,7 +64,7 @@ detection path (`anomaly.subject`):
 
 | Property                  | unavailable                    | disappeared                    | volume_drop                    |
 |---------------------------|--------------------------------|--------------------------------|--------------------------------|
-| `event.type`              | `CustomInfo`                   | `CustomInfo`                   | `CustomInfo`                   |
+| `event.type`              | `CUSTOM_INFO`                  | `CUSTOM_INFO`                  | `CUSTOM_INFO`                  |
 | `anomaly.detector`        | `dsoa.shares_broken_detection` | `dsoa.shares_broken_detection` | `dsoa.shares_broken_detection` |
 | `anomaly.subject`         | `unavailable`                  | `disappeared`                  | `volume_drop`                  |
 | `snowflake.share.name`    | share name                     | share name                     | share name                     |
@@ -80,13 +80,13 @@ At the top of the `extract_share_events` task there is a `CONFIG` block:
 
 ```js
 const CONFIG = {
-  eventType: EventIngestEventType.CustomInfo,   // change to CustomAlert for Davis problems
+  eventType: 'CUSTOM_INFO',   // change to 'CUSTOM_ALERT' for Davis problems
   eventTimeout: 360,
   adSource: 'dsoa.shares_broken_detection'
 };
 ```
 
-- **`eventType`**: Switch to `EventIngestEventType.CustomAlert` to enable Davis problem
+- **`eventType`**: Switch to `'CUSTOM_ALERT'` to enable Davis problem
   correlation and receive problem notifications.
 - **`eventTimeout`**: Event lifetime in minutes before auto-close.
 
@@ -120,7 +120,7 @@ For low-churn accounts, `720` (12h) or `1440` (24h) reduces noise.
 
 - **`snowflake.data.rows` is a string attribute** on `inbound_shares` logs (not a native metric).
   The workflow uses `makeTimeseries` with `toLong()` as a workaround — this is intentional.
-  See the [Shares & Governance Dashboard known limitations](../../dashboards/shares-governance/readme.md).
+  See the [Snowflake Shares & Governance known limitations](../../dashboards/snowflake-shares-governance/readme.md).
 - **Volume anomaly requires history** — Davis AI needs at least 7 days of data to establish a
   baseline. The analyzer will not raise alerts until sufficient history is available.
 - **Disappeared threshold is clock-based** — If the shares plugin is disabled, paused, or
