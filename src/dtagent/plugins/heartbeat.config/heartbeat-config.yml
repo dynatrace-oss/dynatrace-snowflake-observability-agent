@@ -1,6 +1,6 @@
 plugins:
   heartbeat:
-    schedule: USING CRON 0 6 * * * UTC
+    schedule: USING CRON 0 1 * * * UTC
     window_hours: 24
     is_disabled: false
     report_via_user_agent: true
