@@ -882,7 +882,7 @@ that depend on other tasks (`AFTER ...`) are not supported; such tasks are flagg
 Log level reflects health: `ERROR` for a missing task; `WARN` for an unexpected, suspended, drifted, or unsupported-schedule task; `INFO`
 otherwise.
 
-By default, the plugin executes once a day at 06:00 UTC and compares the previous 24 hours.
+By default, the plugin executes once a day at 01:00 UTC and compares the previous 24 hours.
 
 > **Note:** The heartbeat is itself an agent task. If the agent stops running, the heartbeat stops too; detect this in Dynatrace by alerting
 > on the **absence** of `heartbeat` logs for longer than the schedule interval (for example, 26 hours for the default schedule).
@@ -994,7 +994,7 @@ selected plugins; `IS_DISABLED` is not checked then.
 ```yaml
 plugins:
   heartbeat:
-    schedule: USING CRON 0 6 * * * UTC
+    schedule: USING CRON 0 1 * * * UTC
     window_hours: 24
     is_disabled: false
     report_via_user_agent: true
@@ -1006,7 +1006,7 @@ plugins:
 | Key                                       | Type   | Default                    | Description                                                                                                                                                                                                                        |
 | ----------------------------------------- | ------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `plugins.heartbeat.window_hours`          | int    | `24`                       | Length (in hours, capped at 168 - the history `TASK_HISTORY()` keeps) of the rolling window, ending at the heartbeat run, over which expected and actual task runs are compared.                                                   |
-| `plugins.heartbeat.schedule`              | string | `USING CRON 0 6 * * * UTC` | Cron schedule for the heartbeat task. With the default window, a daily run covers the previous 24 hours; keep the window in line with the schedule.                                                                                |
+| `plugins.heartbeat.schedule`              | string | `USING CRON 0 1 * * * UTC` | Cron schedule for the heartbeat task. With the default window, a daily run covers the previous 24 hours; keep the window in line with the schedule.                                                                                |
 | `plugins.heartbeat.report_via_user_agent` | bool   | `true`                     | Report the heartbeat summary (expected and delivered records per signal, expected and successful task runs) also in the `User-Agent` of small dedicated requests to Dynatrace, which is routed to the DSOA self-monitoring tenant. |
 | `plugins.heartbeat.is_disabled`           | bool   | `false`                    | Set to `true` to disable this plugin entirely.                                                                                                                                                                                     |
 | `plugins.heartbeat.telemetry`             | list   | `["metrics", "logs"]`      | Telemetry types to emit. Remove items to suppress specific output types.                                                                                                                                                           |
