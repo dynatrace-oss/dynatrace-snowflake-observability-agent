@@ -27,6 +27,11 @@ jobs:
         with:
           fetch-depth: 0 # Required for git history access
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -111,6 +116,11 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
 
       - name: Install build dependencies
         run: |
