@@ -5,6 +5,7 @@
 # disabled plugins, handles removed_plugins.yml entries, and detects orphaned tasks
 # via INFORMATION_SCHEMA.TASKS (injected as a Snowflake EXECUTE IMMEDIATE block).
 #
+bats_require_minimum_version 1.5.0
 
 setup() {
     # shellcheck disable=SC2154
@@ -134,7 +135,13 @@ EOF
     [ "$status" -eq 0 ]
 
     run ! grep -qi 'drop task if exists' "$TEST_SQL_FILE"
-    run ! grep -qi 'drop procedure if exists' "$TEST_SQL_FILE"
+    # Plugin SQL itself ships legitimate 'drop procedure if exists' statements (renamed/legacy
+    # signatures). So instead of banning every drop, require that each one in the output appears
+    # verbatim in the build sources; a cleanup-generated drop (for any plugin) would not.
+    generated_drops=$(grep -i '^[[:space:]]*drop procedure if exists' "$TEST_SQL_FILE" | sed 's/^[[:space:]]*//' | tr -s ' ' | tr '[:upper:]' '[:lower:]' | sort -u)
+    shipped_drops=$(grep -rih '^[[:space:]]*drop procedure if exists' build | sed 's/^[[:space:]]*//' | tr -s ' ' | tr '[:upper:]' '[:lower:]' | sort -u)
+    unexpected_drops=$(comm -23 <(echo "$generated_drops") <(echo "$shipped_drops") | sed '/^$/d')
+    [ -z "$unexpected_drops" ] || { echo "Unexpected drop procedure statements: $unexpected_drops"; false; }
     run ! grep -qi 'drop view if exists' "$TEST_SQL_FILE"
 }
 

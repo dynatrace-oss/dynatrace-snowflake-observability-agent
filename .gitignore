@@ -5,6 +5,7 @@
 *.pyc
 __pycache__/
 .venv*
+.idea
 
 # === Configuration Files ===
 connection.json
@@ -22,6 +23,7 @@ test/test_data/*.pkl
 # === Credentials & Secrets ===
 *.token
 *credentials*.*
+.env
 *.p8
 *.pem
 *.pub

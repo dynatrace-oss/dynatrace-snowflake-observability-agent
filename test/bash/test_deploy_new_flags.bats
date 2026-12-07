@@ -76,13 +76,13 @@ teardown() {
 
 @test "deploy.sh accepts --env= flag" {
     # Just test argument parsing, not full deployment
-    run bash -c "bash scripts/deploy/deploy.sh --env=test --scope=init 2>&1 | head -1"
+    run bash -c "bash scripts/deploy/deploy.sh --env=test --scope=init 2>&1 | head -1" </dev/null
     # Should not error on flag parsing
     [[ "$output" != *"Unknown parameter"* ]] || [ "$status" -eq 0 ]
 }
 
 @test "deploy.sh accepts positional ENV with deprecation warning" {
-    run bash -c "bash scripts/deploy/deploy.sh test --scope=init 2>&1 | grep -i deprecat"
+    run bash -c "bash scripts/deploy/deploy.sh test --scope=init 2>&1 | grep -i deprecat" </dev/null
     # Should show deprecation warning
     [[ "$output" == *"deprecated"* ]] || [[ "$output" == *"DEPRECATED"* ]]
 }
@@ -100,7 +100,7 @@ teardown() {
 @test "deploy.sh --defaults creates minimal config" {
     local test_dir
     test_dir=$(mktemp -d)
-    cd "$test_dir"
+    pushd "$test_dir" > /dev/null
 
     mkdir -p conf build/09_upgrade build/30_plugins
     echo "SELECT 'init';" > build/00_init.sql
@@ -123,13 +123,14 @@ teardown() {
     grep -q "snowflake" "conf/config-test-defaults.yml"
     grep -q "deployment_environment" "conf/config-test-defaults.yml"
 
-    cd - > /dev/null
+    popd > /dev/null
     rm -rf "$test_dir"
 }
 
 @test "deploy.sh --defaults uses existing config without regenerating" {
-    # Config already exists from setup()
-    run bash "$BATS_TEST_DIRNAME/../../scripts/deploy/deploy.sh" --env=test --defaults
+    # Config already exists from setup(). Use options=manual so --defaults'
+    # continue-to-deployment behavior doesn't attempt a real Snowflake connection.
+    run bash "$BATS_TEST_DIRNAME/../../scripts/deploy/deploy.sh" --env=test --defaults --options=manual </dev/null
     [[ "$output" == *"already exists"* ]]
 }
 
@@ -140,7 +141,7 @@ teardown() {
 @test "deploy.sh: missing config + non-TTY stdin prints actionable error" {
     local test_dir
     test_dir=$(mktemp -d)
-    cd "$test_dir"
+    pushd "$test_dir" > /dev/null
     mkdir -p build/09_upgrade build/30_plugins
     echo "SELECT 'init';" > build/00_init.sql
 
@@ -150,14 +151,14 @@ teardown() {
     [[ "$output" == *"stdin is not a TTY"* ]]
     [[ "$output" == *"docker run -it"* ]]
 
-    cd - > /dev/null
+    popd > /dev/null
     rm -rf "$test_dir"
 }
 
 @test "deploy.sh: missing config + non-TTY error does not say Wizard cancelled" {
     local test_dir
     test_dir=$(mktemp -d)
-    cd "$test_dir"
+    pushd "$test_dir" > /dev/null
     mkdir -p build/09_upgrade build/30_plugins
     echo "SELECT 'init';" > build/00_init.sql
 
@@ -165,14 +166,14 @@ teardown() {
     [ "$status" -ne 0 ]
     [[ "$output" != *"Wizard cancelled"* ]]
 
-    cd - > /dev/null
+    popd > /dev/null
     rm -rf "$test_dir"
 }
 
 @test "deploy.sh: --interactive flag + non-TTY stdin prints actionable error" {
     local test_dir
     test_dir=$(mktemp -d)
-    cd "$test_dir"
+    pushd "$test_dir" > /dev/null
     mkdir -p conf build/09_upgrade build/30_plugins
     echo "SELECT 'init';" > build/00_init.sql
     # Config exists so auto-trigger won't fire — but --interactive is explicit
@@ -188,7 +189,7 @@ EOF
     [ "$status" -ne 0 ]
     [[ "$output" == *"Interactive mode requires a TTY"* ]]
 
-    cd - > /dev/null
+    popd > /dev/null
     rm -rf "$test_dir"
 }
 
@@ -212,7 +213,7 @@ EOF
 
 @test "deploy.sh positional ENV still works" {
     # Just test that it doesn't error on parsing
-    run bash -c "bash scripts/deploy/deploy.sh test --scope=init 2>&1 | head -5"
+    run bash -c "bash scripts/deploy/deploy.sh test --scope=init 2>&1 | head -5" </dev/null
     # Should not error on argument parsing
     [[ "$output" != *"Unknown parameter"* ]] || [ "$status" -eq 0 ]
 }

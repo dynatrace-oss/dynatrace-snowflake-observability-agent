@@ -41,13 +41,15 @@ pandas
 numpy
 toml
 tzlocal
+croniter>=6.0.0,<7.0.0
 uuid
 jsonstrip
 pyyaml
+ruamel.yaml
 
 # === Testing ===
 pytest
-pytest-tap
+tap.py  # TAP parser used by test/core/test_bash_scripts.py (bats output)
 check-jsonschema
 
 # === Linting & Formatting ===

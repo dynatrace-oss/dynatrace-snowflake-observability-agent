@@ -35,6 +35,7 @@ packages = (
     'requests>=2.33.0',
     'pandas',
     'tzlocal',
+    'croniter>=6.0.0,<7.0.0',
     'snowflake-snowpark-python>=1.49.0',
     'opentelemetry-api>1.39.0,<1.44',
     'opentelemetry-sdk>1.39.0,<1.44',

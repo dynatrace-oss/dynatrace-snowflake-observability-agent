@@ -6,7 +6,7 @@ in the sensitive allowlist (size, scaling policy, auto-suspend, cluster-count bo
 ## Overview
 
 | Property        | Value                                                                           |
-|-----------------|---------------------------------------------------------------------------------|
+| --------------- | ------------------------------------------------------------------------------- |
 | DPO Theme       | Security                                                                        |
 | Required Plugin | `query_history`                                                                 |
 | Trigger         | Every 60 minutes (interval)                                                     |
@@ -25,20 +25,20 @@ in the sensitive allowlist (size, scaling policy, auto-suspend, cluster-count bo
 1. **`build_events`** — Constructs one Dynatrace event per detected change with the user,
    role, operation name, and raw query text as event properties.
 
-1. **`ingest_events`** — Pushes events via the Environment v2 events API. The event type
-   is `CustomInfo` by default; switch to `CustomAlert` to enable Davis problem correlation.
+1. **`ingest_events`** — Pushes events via a direct POST to the Events API v2 (`/platform/classic/environment-api/v2/events/ingest`). The event type
+   is `CUSTOM_INFO` by default; switch to `CUSTOM_ALERT` to enable Davis problem correlation.
 
 ## Telemetry Source
 
 Reads the following attributes from `query_history` logs:
 
-| Attribute                | Role                                                     |
-|--------------------------|----------------------------------------------------------|
-| `db.operation.name`      | Filtered to warehouse DDL types                          |
-| `db.query.text`          | Raw SQL; scanned for sensitive-property keywords         |
-| `db.user`                | Actor (user who ran the DDL)                             |
-| `snowflake.role.name`    | Role used                                                |
-| `deployment.environment` | Scopes query to a specific DSOA deployment               |
+| Attribute                | Role                                             |
+| ------------------------ | ------------------------------------------------ |
+| `db.operation.name`      | Filtered to warehouse DDL types                  |
+| `db.query.text`          | Raw SQL; scanned for sensitive-property keywords |
+| `db.user`                | Actor (user who ran the DDL)                     |
+| `snowflake.role.name`    | Role used                                        |
+| `deployment.environment` | Scopes query to a specific DSOA deployment       |
 
 Empirically confirmed `db.operation.name` values for warehouse DDL: `ALTER`, `CREATE`,
 `DROP`, `RENAME_WAREHOUSE`.
@@ -58,7 +58,7 @@ property changes (such as `COMMENT`) deliberately do not fire.
 
 ## Caveats
 
-- **`db.query.text` obfuscation.** If `plugins.query_history.obfuscation_mode` is not `off`,
+- **`db.query.text` obfuscation.** If `plugins.query_history.obfuscation_mode` is not `none`, the
   query text may be obfuscated and the keyword scan will not match. Ensure obfuscation is
   disabled or set to a mode that preserves DDL keywords for this workflow to function.
 - **`ALTER WAREHOUSE … SUSPEND` / `RESUME`** are session operations and do not carry
@@ -68,6 +68,6 @@ property changes (such as `COMMENT`) deliberately do not fire.
 
 Edit the JavaScript `CONFIG` block in `build_events` to:
 
-- switch the event type (`CustomInfo` → `CustomAlert`)
+- switch the event type (`CUSTOM_INFO` → `CUSTOM_ALERT`)
 - change the event timeout (default 60 min)
 - change the `anomaly.detector` tag used by Dynatrace for grouping

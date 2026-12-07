@@ -105,6 +105,7 @@ class DavisEvents(GenericEvents):
 
                 if response.status_code == 201:
                     events_send += 1
+                    self._record_delivered([_payload], 1)
                     OtelManager.set_current_fail_count(0)
                 else:
                     _log_warning(response, _payload, "event")
@@ -166,6 +167,8 @@ class DavisEvents(GenericEvents):
         event_payload = super()._pack_event_data(event_type, event_data, context, **kwargs)
         if status:
             event_payload["status"] = status
+        # Davis Events v2 API requires the camelCase key name.
+        event_payload["eventType"] = event_payload.pop("event.type")
         return event_payload
 
     def _add_data_to_payload(self, payload: Dict[str, Any], event_data: Dict[str, Any]) -> Dict[str, Any]:

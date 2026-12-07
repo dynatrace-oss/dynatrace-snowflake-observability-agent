@@ -132,6 +132,20 @@ class Plugin(ABC):
         )
 
         self.processed_last_timestamp = None
+        self.processed_min_timestamp = (
+            None  # smallest TIMESTAMP seen since the last _report_execution (i.e. across all contexts of one execution)
+        )
+        self._davis_events = None
+
+    def _track_min_timestamp(self, ts: Any) -> None:
+        """Updates self.processed_min_timestamp with the smallest timestamp seen in the current execution; None values are ignored"""
+        if ts is None:
+            return
+        try:
+            if self.processed_min_timestamp is None or ts < self.processed_min_timestamp:
+                self.processed_min_timestamp = ts
+        except TypeError:  # incomparable types, e.g. naive vs. aware datetime - keep the previous value
+            pass
 
     def _has_event(
         self,
@@ -179,9 +193,18 @@ class Plugin(ABC):
         # we cannot use last timestamp when sending logs to DT,
         # because when it is set to snowpark.current_timestamp, the value is taken from a snowflake table
         # for DT it would look like 'Column[current_timestamp]'
+        # snowpark Columns (e.g. current_timestamp()) and missing values are not reported as timestamps
+        extra_timestamps = {
+            "dsoa.run.first_timestamp": self.processed_min_timestamp,
+            "dsoa.run.last_timestamp": None if isinstance(last_timestamp, snowpark.Column) else last_timestamp,
+        }
+        extra_timestamps = {k: str(v) for k, v in extra_timestamps.items() if v is not None and str(v) != "None"}
+        # the minimum spans all contexts processed since the previous report, so it is only reset once it has been reported
+        self.processed_min_timestamp = None
+
         self._logs.send_log(
             f"New entry to STATUS.LOG_PROCESSED_MEASUREMENTS from {measurements_source}",
-            extra={"timestamp": get_now_timestamp_formatted(), "last_id": last_id, **entries_count},
+            extra={"timestamp": get_now_timestamp_formatted(), "last_id": last_id, **extra_timestamps, **entries_count},
             log_level=logging.INFO,
             context=__context,
         )
@@ -465,7 +488,7 @@ class Plugin(ABC):
         start_time: Optional[str],
         end_time: Optional[str],
         properties: Optional[Dict[str, Any]],
-        __context: Optional[Dict[str, Any]],
+        _context: Optional[Dict[str, Any]],
     ) -> int:
         """Generic method reporting single log line for _log_entries. To be overwritten by plugins when required
 
@@ -476,7 +499,7 @@ class Plugin(ABC):
             start_time (str): start time key in row_dict
             end_time (str): end time key in row_dict
             properties (Dict): additional properties to be added to event payload
-            context (Optional[Dict]): additional context to be added to event payload
+            _context (Optional[Dict]): additional context to be added to event payload
         Returns:
             int: 1+ if event was reported successfully, 0 otherwise
         """
@@ -487,7 +510,51 @@ class Plugin(ABC):
             start_time_key=start_time,
             end_time_key=end_time,
             additional_payload=properties,
-            context=__context,
+            context=_context,
+        )
+
+    def _report_via_davis_events(
+        self,
+        row_dict: Dict,
+        event_type: Union[str, EventType],
+        *,
+        title: Optional[str],
+        start_time: Optional[str],
+        end_time: Optional[str],
+        properties: Optional[Dict[str, Any]],
+        _context: Optional[Dict[str, Any]],
+    ) -> int:
+        """Drop-in replacement for report_event that routes the event through the Davis Events v2 API.
+
+        Use as ``f_report_event=self._report_via_davis_events`` in ``_log_entries`` when the event
+        must appear in the Dynatrace Problems app rather than the generic OpenPipeline events store.
+        Lazily initialises ``self._davis_events`` on first call; callers are responsible for calling
+        ``self._davis_events.flush_events()`` after ``_log_entries`` returns.
+
+        Args:
+            row_dict (Dict): row dictionary
+            event_type (str): event type
+            title (str): event title
+            start_time (str): start time key in row_dict
+            end_time (str): end time key in row_dict
+            properties (Dict): additional properties to be added to event payload
+            _context (Optional[Dict]): additional context to be added to event payload
+
+        Returns:
+            int: 1+ if event was queued successfully, 0 otherwise
+        """
+        from dtagent.otel.events.davis import DavisEvents  # COMPILE_REMOVE
+
+        if self._davis_events is None:
+            self._davis_events = DavisEvents(self._configuration)
+        return self._davis_events.report_via_api(
+            query_data=row_dict,
+            event_type=event_type,
+            title=title,
+            start_time_key=start_time,
+            end_time_key=end_time,
+            additional_payload=properties,
+            context=_context,
         )
 
     def prepare_timestamp_event(
@@ -551,7 +618,8 @@ class Plugin(ABC):
             end_time (str): name of the key containing the end time
             log_completion (bool): indicator whether to log the completion of reporting the payload to
                                    DTAGENT_DB.STATUS.LOG_PROCESSED_MEASUREMENTS
-            event_column_to_check (str): if this columns exists in the payload, an event will be sent instead of log
+            event_column_to_check (str): if this columns exists in the payload, an event will be sent instead of log.
+                Must be a **top-level column** in the view result — cannot be nested inside ``OBJECT_CONSTRUCT`` or any other SQL composite.
             event_value_to_check (str): if the previously stated event_column_to_check exists and is not None and this argument is not None,
                                         the event will be sent if the column value is equal to event_value_to_check
             event_payload_prepare (function): additional function preparing payload for the event.
@@ -598,6 +666,7 @@ class Plugin(ABC):
                 was_processed |= _metrics_sent
 
             self.processed_last_timestamp = row_dict.get("TIMESTAMP", None)
+            self._track_min_timestamp(self.processed_last_timestamp)
 
             if (
                 report_timestamp_events
@@ -637,11 +706,11 @@ class Plugin(ABC):
                 processed_events_cnt += f_report_event(
                     row_dict,
                     event_type,
-                    title,
+                    title=title,
                     start_time=start_time,
                     end_time=end_time,
                     properties=properties,
-                    context=__context,
+                    _context=__context,
                 )
                 was_processed = True
             elif (

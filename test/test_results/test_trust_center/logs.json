@@ -14,19 +14,18 @@
     "snowflake.trust_center.scanner.package.id": "SECURITY_ESSENTIALS",
     "snowflake.trust_center.scanner.type": "Vulnerability",
     "vulnerability.risk.level": "MEDIUM",
-    "dsoa.run.context": "trust_center",
     "dsoa.run.plugin": "test_trust_center",
+    "dsoa.run.context": "trust_center",
     "resource_attributes": {
-      "db.system": "snowflake",
-      "deployment.environment": "TEST",
-      "host.name": "test.dsoa2025.snowflakecomputing.com",
-      "service.name": "test.dsoa2025",
-      "telemetry.exporter.name": "dynatrace.snowagent",
       "telemetry.sdk.language": "python",
       "telemetry.sdk.name": "opentelemetry",
       "telemetry.sdk.version": "<<SEMVER>>",
-      "service.instance.id": "<<UUID>>",
-      "deployment.environment.name": "TEST"
+      "db.system": "snowflake",
+      "service.name": "test.dsoa2025",
+      "deployment.environment": "TEST",
+      "deployment.environment.name": "TEST",
+      "host.name": "test.dsoa2025.snowflakecomputing.com",
+      "telemetry.exporter.name": "dynatrace.snowagent"
     }
   },
   {
@@ -44,19 +43,18 @@
     "snowflake.trust_center.scanner.package.id": "SECURITY_ESSENTIALS",
     "snowflake.trust_center.scanner.type": "Vulnerability",
     "vulnerability.risk.level": "CRITICAL",
-    "dsoa.run.context": "trust_center",
     "dsoa.run.plugin": "test_trust_center",
+    "dsoa.run.context": "trust_center",
     "resource_attributes": {
-      "db.system": "snowflake",
-      "deployment.environment": "TEST",
-      "host.name": "test.dsoa2025.snowflakecomputing.com",
-      "service.name": "test.dsoa2025",
-      "telemetry.exporter.name": "dynatrace.snowagent",
       "telemetry.sdk.language": "python",
       "telemetry.sdk.name": "opentelemetry",
       "telemetry.sdk.version": "<<SEMVER>>",
-      "service.instance.id": "<<UUID>>",
-      "deployment.environment.name": "TEST"
+      "db.system": "snowflake",
+      "service.name": "test.dsoa2025",
+      "deployment.environment": "TEST",
+      "deployment.environment.name": "TEST",
+      "host.name": "test.dsoa2025.snowflakecomputing.com",
+      "telemetry.exporter.name": "dynatrace.snowagent"
     }
   }
 ]

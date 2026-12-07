@@ -36,7 +36,6 @@
       "telemetry.sdk.language": "python",
       "telemetry.sdk.name": "opentelemetry",
       "telemetry.sdk.version": "<<SEMVER>>",
-      "service.instance.id": "<<UUID>>",
       "deployment.environment.name": "TEST"
     }
   },
@@ -77,7 +76,6 @@
       "telemetry.sdk.language": "python",
       "telemetry.sdk.name": "opentelemetry",
       "telemetry.sdk.version": "<<SEMVER>>",
-      "service.instance.id": "<<UUID>>",
       "deployment.environment.name": "TEST"
     }
   }
