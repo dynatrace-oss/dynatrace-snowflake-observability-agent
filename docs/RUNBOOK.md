@@ -213,13 +213,29 @@ Use the results of level 1 to pick the environment and the time frame. Run the q
    | sort failures desc
    ```
 
-4. Errors the agent logged, with the Dynatrace response (`error code`, `reason`, `response`):
+4. Errors and warnings the agent logged, with the Dynatrace response (`error code`, `reason`, `response`). The exporters
+   report HTTP failures at `WARN` as well as `ERROR`, and the messages written through the agent's Python logger do not
+   carry the affected plugin: they reach Dynatrace through the `event_log` plugin, so `dsoa.run.plugin` is `event_log`
+   for them. Run both queries:
+
+   Logs of the plugin runs:
 
    ```dql
    fetch logs, from: now()-48h
    | filter db.system == "snowflake" and deployment.environment.name == "<env>"
-   | filter loglevel == "ERROR"
-   | summarize count = count(), first = min(timestamp), last = max(timestamp), by: {dsoa.run.plugin, content}
+   | filter in(loglevel, array("ERROR", "WARN"))
+   | summarize count = count(), first = min(timestamp), last = max(timestamp), by: {loglevel, dsoa.run.plugin, content}
+   | sort count desc
+   ```
+
+   Records forwarded by the `event_log` plugin (the agent's own logger; the plugin name is only in the message text, and
+   they arrive after the next `event_log` run):
+
+   ```dql
+   fetch logs, from: now()-48h
+   | filter db.system == "snowflake" and deployment.environment.name == "<env>"
+   | filter dsoa.run.plugin == "event_log" and in(loglevel, array("ERROR", "WARN"))
+   | summarize count = count(), first = min(timestamp), last = max(timestamp), by: {loglevel, content}
    | sort count desc
    ```
 
@@ -257,14 +273,21 @@ Classify the cause from the error in step 4 and the numbers in step 1:
   resolved, confirm that delivery recovers. Events that could not be sent are resent, and statistics of runs during an
   outage are reported by the next successful heartbeat. Record the incident when reviewing the SLO's error budget.
 - **Regression in a release**: fix the export and publish a fix release, or redeploy the previous release
-  (`./scripts/deploy/deploy.sh --env=<env> --scope=all --options=skip_confirm` from the previous version) on the
-  affected Snowflake tenants.
-- **Invalid or expired token, missing scopes**: create a token with the scopes the agent needs and update it in the
-  agent's configuration, see [INSTALL.md](INSTALL.md). No release is needed.
+  (`./scripts/deploy/deploy.sh --env=<env> --scope=setup,plugins,config,agents --options=skip_confirm` from the previous
+  version) on the affected Snowflake tenants. Do not use `--scope=all` for the rollback: it also reruns the `init` and
+  `admin` scripts, which change account-level settings. For example, with the `query_history` plugin enabled, `init`
+  sets `ENABLE_UNREDACTED_QUERY_SYNTAX_ERROR=TRUE` and would silently reverse a customer's decision to disable it for
+  privacy, allowing failed SQL text with credentials or other sensitive values to appear in error messages. If the
+  release changed the schema or account-level objects, review those changes separately and apply them deliberately
+  with `--scope=init` or `--scope=admin`.
+- **Invalid or expired token, missing scopes**: create a token with the scopes the agent needs (see
+  [INSTALL.md](INSTALL.md)), provide it in `DTAGENT_TOKEN` and redeploy with `--scope=apikey`, which stores it in the
+  Snowflake secret. Changing the configuration alone does not replace the token the agent uses. No release is needed.
 - **Wrong tenant URL or a non-DPS tenant**: correct `core.dynatrace_tenant_address` in the configuration, or configure
   the agent for non-DPS tenants (see
   [Dynatrace Subscription Compatibility](ARCHITECTURE.md#dynatrace-subscription-compatibility)), then redeploy with
-  `--scope=config`.
+  `--scope=config,apikey`, with the valid `DTAGENT_TOKEN` provided. The `apikey` scope is needed because it updates
+  the Snowflake egress network rule for the new address; `config` alone leaves the rule pointing to the old one.
 - **Network or egress problems**: the customer has to allow the Snowflake network rule to reach the tenant.
 - **One plugin is the problem**: disable it on the affected tenant (`plugins.<name>.is_disabled: true`) and redeploy with
   `--scope=config`; the task is suspended. If the plugin sends too much, lower its volume instead (for example,
@@ -283,25 +306,33 @@ agent does not run.
    CALL APP.DTAGENT(ARRAY_CONSTRUCT('<plugin>'));
    ```
 
-   Then, on the target tenant, the `dsoa.task.exec.status == "FINISHED"` bizevent for the plugin appears and the ERROR
-   query from [level 2](#level-2-sfm-tenant-and-the-failing-tenant) returns nothing new since the run.
+   Then, on the target tenant, the `dsoa.task.exec.status == "FINISHED"` bizevent for the plugin appears and the WARN
+   and ERROR queries from [level 2](#level-2-sfm-tenant-and-the-failing-tenant), step 4, return nothing new since the
+   run (including the forwarded `event_log` records, which arrive after the next `event_log` run).
 
-   To check on the target tenant alone, query the data of the plugin that was failing, and confirm that records newer
-   than the fix (or the redeployment) are there and that the plugin logged no errors since. Replace `<env>` and
-   `<plugin>`, and set `fix_time` to the time of the fix:
+   To check on the target tenant alone, use the delivery statistics of the affected plugin and signal, not the logs of the
+   plugin: errors of the exporters are logged by the agent's own logger and arrive as `event_log` records, so the plugin
+   can look clean in its own logs while it still fails. Replace `<env>` and `<plugin>`, and set `<fix_time>` to the time
+   of the fix as a timestamp (for example, `2026-12-09T06:00:00Z`):
 
    ```dql
-   fetch logs, from: now()-24h
-   | filter db.system == "snowflake" and deployment.environment.name == "<env>"
-   | filter dsoa.run.plugin == "<plugin>"
-   | summarize last_record = max(timestamp),
-               errors_since_fix = countIf(loglevel == "ERROR" and timestamp > toTimestamp("<fix_time>")),
-               records_since_fix = countIf(timestamp > toTimestamp("<fix_time>"))
+   timeseries {
+       attempted = sum(dsoa.heartbeat.export.attempted),
+       delivered = sum(dsoa.heartbeat.export.delivered)
+     },
+     by: { dsoa.export.plugin, dsoa.export.signal, deployment.environment.name },
+     interval: 1h,
+     from: <fix_time>
+   | filter deployment.environment.name == "<env>" and dsoa.export.plugin == "<plugin>"
+   | fieldsAdd attempted_total = arraySum(attempted), delivered_total = arraySum(delivered)
+   | fieldsAdd success_rate_pct = round(100.0 * delivered_total / attempted_total, decimals: 2)
    ```
 
-   Recovered means `records_since_fix > 0` and `errors_since_fix == 0`. If the plugin delivers metrics, events or
-   bizevents instead of logs, run the same check on that signal, filtering by the plugin's `dsoa.run.plugin` or
-   `dsoa.task.name`. No records at all after the next scheduled run means the plugin did not run, which is not a
+   Recovered means `attempted_total > 0` and `delivered_total == attempted_total` for the signal. The statistics come
+   with the heartbeat (see step 2), and the first report after the fix can still count failures from before it; judge
+   by a report that covers only the time after the fix. Also check the forwarded WARN and ERROR messages
+   (the second query of level 2, step 4) restricted to the time after the fix, with the time range set to start at
+   `<fix_time>`. No statistics after the next scheduled run of the plugin means it did not run, which is not a
    recovery; see step 6 of level 2.
 2. **SLO is back within target**: the next heartbeat reports the interval since the previous *successful* report
    (06:00 UTC by default, or trigger it with `CALL APP.DTAGENT(ARRAY_CONSTRUCT('heartbeat'));`). Then, on the SFM tenant,
