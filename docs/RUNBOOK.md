@@ -4,8 +4,8 @@
 
 | Field         | Value                                                                                                     |
 |---------------|-----------------------------------------------------------------------------------------------------------|
-| Owner (team)  | team-data-observability                                                                   |
-| Last reviewed | 2026-12-07                                                                                                      |
+| Owner (team)  | team-data-observability                                                                                   |
+| Last reviewed | 2026-12-07                                                                                                |
 | Scenario      | The signal delivery success rate SLO (records delivered to Dynatrace / records attempted) is below target |
 
 - [Detection](#detection)
