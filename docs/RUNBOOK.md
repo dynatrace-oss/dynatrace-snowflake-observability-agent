@@ -21,7 +21,7 @@
 ## Detection
 
 - SLO definition: `Signal delivery Success Rate`
-- Dashboard: [DSOA Adoption](https://dre63214.apps.dynatrace.com/ui/apps/dynatrace.dashboards/document/monaco-8b9748ac-ebac-3a99-9fc4-ab4144b3996f)
+- Dashboard: `DSOA Adoption` on SFM tenants
 - Typical symptoms (user-visible and technical):
   - telemetry (logs, metrics, spans, events, business events) is missing or late in the customer's dashboards
   - `delivered` is lower than `attempted` for a signal in the heartbeat export statistics
