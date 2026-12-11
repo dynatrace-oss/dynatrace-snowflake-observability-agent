@@ -255,13 +255,16 @@ class SemanticExporter:
         self._schema_validator.load_schema()
 
         # Step 5: resource_fields
-        sf_res_doc, dsoa_res_doc = self._builder.build_resource_fields_yaml(resource_entries, self._counters)
+        sf_res_doc, dsoa_res_doc, deployment_res_doc = self._builder.build_resource_fields_yaml(resource_entries, self._counters)
         if sf_res_doc.get("groups"):
             p = self._writer.write_yaml(sf_res_doc, "fields/resource_fields/snowflake_resource.yaml", self._counters)
             self._schema_validator.validate_against_schema(sf_res_doc, p)
         if dsoa_res_doc.get("groups") and dsoa_res_doc["groups"][0].get("attributes"):
             p = self._writer.write_yaml(dsoa_res_doc, "fields/resource_fields/dsoa_resource.yaml", self._counters)
             self._schema_validator.validate_against_schema(dsoa_res_doc, p)
+        if deployment_res_doc["groups"][0]["attributes"]:
+            p = self._writer.write_yaml(deployment_res_doc, "fields/resource_fields/deployment.yaml", self._counters)
+            self._schema_validator.validate_against_schema(deployment_res_doc, p)
 
         # Step 6: signal_fields — one file per namespace group
         sig_docs = self._builder.build_signal_fields_yaml(signal_entries, event_ts_entries, self._counters)

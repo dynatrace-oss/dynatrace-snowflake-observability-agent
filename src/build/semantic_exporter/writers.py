@@ -216,8 +216,11 @@ class OutputWriter:
         dsoa_res_file = "source/fields/resource_fields/dsoa_resource.yaml"
         if any(gid.startswith("snowflake") or gid.startswith("db") for gid in resource_group_ids):
             paths.append(sf_res_file)
-        if any(gid.startswith("dsoa") or gid.startswith("deployment") for gid in resource_group_ids):
+        if any(gid.startswith("dsoa") for gid in resource_group_ids):
             paths.append(dsoa_res_file)
+        # deployment is an SD-shared resource group we merge fields into (like the shared signal
+        # groups below), so it must be listed in OWNERS for the F027 sanity check.
+        paths.append("source/fields/resource_fields/deployment.yaml")
 
         # Signal field source files — DSOA-owned groups and shared groups we co-contribute to
         # (authentication, client, db, event are SD-shared but we write into them; they must be
