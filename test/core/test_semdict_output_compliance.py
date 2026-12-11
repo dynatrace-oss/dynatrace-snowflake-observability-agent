@@ -400,6 +400,39 @@ class TestDeprecationInOutput:
         pytest.fail("deployment.environment not found in any generated YAML file")
 
 
+class TestResourceFieldRouting:
+    """Field placement and display-name hygiene in the generated resource_fields/ files."""
+
+    def test_deployment_fields_live_in_deployment_file(self):
+        """deployment.* fields belong in the shared ``deployment`` group, not in dsoa_resource.yaml."""
+        generated = _load_all_generated()
+
+        dsoa_doc = next((d for path, d in generated.items() if path.endswith("resource_fields/dsoa_resource.yaml")), {})
+        misplaced = [a["id"] for g in dsoa_doc.get("groups", []) for a in g.get("attributes", []) if a["id"].startswith("deployment.")]
+        assert not misplaced, f"deployment.* fields in dsoa_resource.yaml: {misplaced}"
+
+        deployment_doc = next((d for path, d in generated.items() if path.endswith("resource_fields/deployment.yaml")), None)
+        assert deployment_doc is not None, "resource_fields/deployment.yaml was not generated"
+        assert {a["id"] for g in deployment_doc["groups"] for a in g["attributes"]} >= {"deployment.environment.name"}
+
+    def test_non_snowflake_display_names_do_not_mention_snowflake(self):
+        """Only snowflake.*, db.snowflake.* and dsoa.* (product name) display names may mention Snowflake."""
+        generated = _load_all_generated()
+
+        offenders = []
+        for path, doc in generated.items():
+            if not path.startswith("fields/"):
+                continue
+            for group in doc.get("groups", []):
+                for attr in group.get("attributes", []):
+                    key = attr.get("id", "")
+                    if key.startswith(("snowflake.", "db.snowflake.", "dsoa.")):
+                        continue
+                    if "snowflake" in str(attr.get("display_name", "")).lower():
+                        offenders.append(f"{key}: {attr['display_name']!r}")
+        assert not offenders, "Non-Snowflake fields with 'Snowflake' in display_name: " + "; ".join(offenders)
+
+
 @pytest.mark.integration
 class TestOrphanSignalFields:
     """Signal fields must be referenced by at least one model or interface."""
