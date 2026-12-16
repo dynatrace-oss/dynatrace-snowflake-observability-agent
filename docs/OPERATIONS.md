@@ -32,7 +32,7 @@ WHERE PATH LIKE 'plugins.<plugin_name>.%'
 ORDER BY PATH;
 ```
 
-**Example: View all query_history configuration**
+#### Example: View all query_history configuration
 
 ```sql
 SELECT 
@@ -73,7 +73,7 @@ CALL DTAGENT_DB.CONFIG.UPDATE_PLUGIN_SCHEDULE('<plugin_name>');
 DESCRIBE TASK DTAGENT_DB.APP.TASK_DTAGENT_<PLUGIN_NAME_UPPERCASE>;
 ```
 
-**Example: Disable the query_history plugin**
+#### Example: Disable the query_history plugin
 
 ```sql
 UPDATE DTAGENT_DB.CONFIG.CONFIGURATIONS 
@@ -109,7 +109,7 @@ CALL DTAGENT_DB.CONFIG.UPDATE_PLUGIN_SCHEDULE('<plugin_name>');
 DESCRIBE TASK DTAGENT_DB.APP.TASK_DTAGENT_<PLUGIN_NAME_UPPERCASE>;
 ```
 
-**Example: Enable the query_history plugin**
+#### Example: Enable the query_history plugin
 
 ```sql
 DELETE FROM DTAGENT_DB.CONFIG.CONFIGURATIONS 
@@ -173,7 +173,7 @@ WHERE PATH = 'core.snowflake.resource_monitor.credit_quota';
 CALL DTAGENT_DB.CONFIG.P_UPDATE_RESOURCE_MONITOR(<new_quota>);
 ```
 
-**Example: Set credit quota to 100 credits per month**
+#### Example: Set credit quota to 100 credits per month
 
 ```sql
 UPDATE DTAGENT_DB.CONFIG.CONFIGURATIONS 

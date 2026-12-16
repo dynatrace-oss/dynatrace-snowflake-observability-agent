@@ -13,6 +13,7 @@ The admin scope extends the base init scope by adding a new privileged role (DTA
 ## Roles and Access Control
 
 ### DTAGENT_ADMIN Role (NEW)
+
 - **Type:** Role
 - **Purpose:** Administrative role for managing grant privileges across the account
 - **Hierarchy:**
@@ -31,6 +32,7 @@ The admin scope extends the base init scope by adding a new privileged role (DTA
 The admin scope introduces specialized procedures that run on a schedule to discover and grant necessary monitoring privileges to DTAGENT_VIEWER on customer resources.
 
 ### P_GRANT_BUDGET_MONITORING()
+
 - **Schema:** APP
 - **Purpose:** Grants monitoring privileges on Snowflake budgets from plugin configuration
 - **Execution Context:** CALLER
@@ -49,6 +51,7 @@ The admin scope introduces specialized procedures that run on a schedule to disc
 - **Task Ownership:** DTAGENT_ADMIN
 
 ### P_GRANT_MONITOR_DYNAMIC_TABLES()
+
 - **Schema:** APP
 - **Purpose:** Grants monitoring privileges on dynamic tables matching inclusion/exclusion patterns
 - **Execution Context:** CALLER
@@ -68,6 +71,7 @@ The admin scope introduces specialized procedures that run on a schedule to disc
 - **Task Ownership:** DTAGENT_ADMIN
 
 ### P_CLEANUP_EVENT_LOG()
+
 - **Schema:** APP
 - **Purpose:** Removes old event log entries to manage storage and costs
 - **Execution Context:** CALLER
@@ -84,6 +88,7 @@ The admin scope introduces specialized procedures that run on a schedule to disc
 - **Task Ownership:** DTAGENT_ADMIN
 
 ### P_CHECK_ORGANIZATION_USAGE_ACCESS()
+
 - **Schema:** APP
 - **Purpose:** Verifies access to Snowflake organization-level usage views
 - **Execution Context:** CALLER
@@ -96,6 +101,7 @@ The admin scope introduces specialized procedures that run on a schedule to disc
 - **Called by:** Agent to verify org_costs plugin capability
 
 ### P_MONITOR_WAREHOUSES()
+
 - **Schema:** APP
 - **Purpose:** Discovers all warehouses and grants monitoring privilege to DTAGENT_VIEWER
 - **Execution Context:** CALLER
@@ -111,6 +117,7 @@ The admin scope introduces specialized procedures that run on a schedule to disc
 - **Task Ownership:** DTAGENT_ADMIN
 
 ### P_GRANT_IMPORTED_PRIVILEGES(db_name VARCHAR)
+
 - **Schema:** APP
 - **Purpose:** Grants IMPORTED PRIVILEGES to DTAGENT_VIEWER on a specific shared database
 - **Execution Context:** OWNER (executes with DTAGENT_ADMIN's privileges)
@@ -125,6 +132,7 @@ The admin scope introduces specialized procedures that run on a schedule to disc
 - **Called by:** Share integration flows or manual administration
 
 ### P_GRANT_MONITOR_SNOWPIPES()
+
 - **Schema:** APP
 - **Purpose:** Grants monitoring privileges on snowpipes matching inclusion/exclusion patterns
 - **Execution Context:** CALLER
@@ -150,6 +158,7 @@ The admin scope introduces specialized procedures that run on a schedule to disc
 Scheduled tasks execute procedures on regular intervals to automatically discover and grant privileges to DTAGENT_VIEWER.
 
 ### TASK_DTAGENT_BUDGETS_GRANTS
+
 - **Schema:** APP
 - **Schedule:** `USING CRON 30 */12 * * * UTC` (every 12 hours at :30)
 - **Procedure Called:** P_GRANT_BUDGET_MONITORING()
@@ -159,6 +168,7 @@ Scheduled tasks execute procedures on regular intervals to automatically discove
 - **Permissions:** DTAGENT_VIEWER: MONITOR
 
 ### TASK_DTAGENT_DYNAMIC_TABLES_GRANTS
+
 - **Schema:** APP
 - **Schedule:** `USING CRON 30 */12 * * * UTC` (every 12 hours at :30)
 - **Procedure Called:** P_GRANT_MONITOR_DYNAMIC_TABLES()
@@ -168,6 +178,7 @@ Scheduled tasks execute procedures on regular intervals to automatically discove
 - **Permissions:** DTAGENT_VIEWER: MONITOR
 
 ### TASK_DTAGENT_EVENT_LOG_CLEANUP
+
 - **Schema:** APP
 - **Schedule:** `USING CRON 0 * * * * UTC` (every hour at minute 0)
 - **Procedure Called:** P_CLEANUP_EVENT_LOG()
@@ -177,6 +188,7 @@ Scheduled tasks execute procedures on regular intervals to automatically discove
 - **Permissions:** DTAGENT_VIEWER: MONITOR
 
 ### TASK_DTAGENT_QUERY_HISTORY_GRANTS
+
 - **Schema:** APP
 - **Schedule:** `USING CRON */30 * * * * UTC` (every 30 minutes)
 - **Procedure Called:** P_MONITOR_WAREHOUSES()
@@ -186,6 +198,7 @@ Scheduled tasks execute procedures on regular intervals to automatically discove
 - **Permissions:** DTAGENT_VIEWER: MONITOR
 
 ### TASK_DTAGENT_SNOWPIPES_GRANTS
+
 - **Schema:** APP
 - **Schedule:** `USING CRON 30 */12 * * * UTC` (every 12 hours at :30)
 - **Procedure Called:** P_GRANT_MONITOR_SNOWPIPES()
@@ -201,8 +214,9 @@ Scheduled tasks execute procedures on regular intervals to automatically discove
 The admin scope procedures depend on configuration entries in `CONFIG.CONFIGURATIONS` table:
 
 ### Configuration Paths Used
+
 | Path | Purpose | Procedure |
-|------|---------|-----------|
+| ------ | --------- | ----------- |
 | `plugins.budgets.monitored_budgets` | List of budget FQNs to monitor | P_GRANT_BUDGET_MONITORING |
 | `plugins.dynamic_tables.include` | Patterns for included dynamic tables | P_GRANT_MONITOR_DYNAMIC_TABLES |
 | `plugins.dynamic_tables.exclude` | Patterns for excluded dynamic tables | P_GRANT_MONITOR_DYNAMIC_TABLES |
@@ -217,7 +231,7 @@ The admin scope procedures depend on configuration entries in `CONFIG.CONFIGURAT
 ## Comparison: With and Without Admin Scope
 
 | Aspect | Init Scope Only | Admin Scope Included |
-|--------|---|---|
+| -------- | --- | --- |
 | **Roles** | 2 (OWNER, VIEWER) | 3 (OWNER, VIEWER, ADMIN) |
 | **Automated Privilege Management** | Manual only | Automatic via scheduled tasks |
 | **Warehouse Monitoring** | Manual grant required | Automatic discovery every 30 min |
@@ -235,18 +249,21 @@ The admin scope procedures depend on configuration entries in `CONFIG.CONFIGURAT
 ## Security Considerations
 
 ### MANAGE GRANTS Privilege
+
 - The `MANAGE GRANTS` privilege is restricted to DTAGENT_ADMIN role
 - It allows DTAGENT_ADMIN to grant privileges to DTAGENT_VIEWER on monitored objects
 - The privilege is scoped to discovered/configured resources only
 - Cannot grant ACCOUNTADMIN or other system-level roles
 
 ### Scheduled Task Execution
+
 - All tasks run with DTAGENT_WH warehouse (XSMALL, 1 credit/day limit)
 - Task execution is controlled by resource monitor quota
 - Overlapping execution is disabled to prevent concurrent conflicts
 - All tasks are owned by DTAGENT_ADMIN and monitored by DTAGENT_VIEWER
 
 ### Configuration-Driven Discovery
+
 - Discovery scope is controlled via configuration entries
 - Inclusion/exclusion patterns in CONFIG.CONFIGURATIONS prevent over-granting
 - Procedures validate FQN formats before attempting grants
@@ -258,7 +275,7 @@ The admin scope procedures depend on configuration entries in `CONFIG.CONFIGURAT
 
 The admin scope enables this automated workflow:
 
-```
+```text
 1. Agent initializes with admin scope
    ↓
 2. Scheduled tasks register and start
@@ -281,9 +298,9 @@ The admin scope enables this automated workflow:
 The admin scope adds:
 
 | Category | Count | Key Objects |
-|----------|-------|------------|
+| ---------- | ------- | ------------ |
 | New Roles | 1 | DTAGENT_ADMIN |
-| Procedures | 6 | P_GRANT_* and P_CLEANUP_* procedures |
+| Procedures | 6 | P_GRANT_\* and P_CLEANUP_\* procedures |
 | Scheduled Tasks | 5 | Grant management tasks |
 | Account Privileges | 2 | MANAGE GRANTS, EXECUTE TASK |
 

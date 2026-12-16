@@ -11,15 +11,17 @@ The init scope is the foundational setup that creates the minimum necessary infr
 ## Roles and Access Control
 
 ### DTAGENT_OWNER Role
+
 - **Type:** Role
 - **Purpose:** Owner and administrator of the agent infrastructure
-- **Grants:** 
+- **Grants:**
   - Owned by ACCOUNTADMIN
   - Owns DTAGENT_VIEWER role
   - Owns DTAGENT_WH warehouse
   - Owns DTAGENT_DB database
 
 ### DTAGENT_VIEWER Role
+
 - **Type:** Role
 - **Purpose:** Read-only monitoring and execution role for the agent's core functions
 - **Privileges:**
@@ -41,6 +43,7 @@ The init scope is the foundational setup that creates the minimum necessary infr
 ## Warehouse
 
 ### DTAGENT_WH
+
 - **Type:** Standard Warehouse
 - **Configuration:**
   - Size: XSMALL
@@ -59,6 +62,7 @@ The init scope is the foundational setup that creates the minimum necessary infr
 ## Database and Schemas
 
 ### DTAGENT_DB
+
 - **Type:** Database
 - **Configuration:**
   - LOG_LEVEL: INFO
@@ -69,23 +73,27 @@ The init scope is the foundational setup that creates the minimum necessary infr
   - All future tasks in database: OPERATE
 
 ### PUBLIC Schema
+
 - **Type:** Schema within DTAGENT_DB
 - **Ownership:** DTAGENT_OWNER
 - **Permissions:** DTAGENT_VIEWER: USAGE
 
 ### APP Schema
+
 - **Type:** Schema within DTAGENT_DB
 - **Ownership:** DTAGENT_OWNER
 - **Permissions:** DTAGENT_VIEWER: USAGE
 - **Contains:** Setup and core procedures
 
 ### CONFIG Schema
+
 - **Type:** Schema within DTAGENT_DB
 - **Ownership:** DTAGENT_OWNER
 - **Permissions:** DTAGENT_VIEWER: USAGE
 - **Contains:** Configuration objects and secrets
 
 ### STATUS Schema
+
 - **Type:** Schema within DTAGENT_DB
 - **Ownership:** DTAGENT_OWNER
 - **Permissions:** DTAGENT_VIEWER: USAGE
@@ -96,6 +104,7 @@ The init scope is the foundational setup that creates the minimum necessary infr
 ## Tables
 
 ### PROCESSED_MEASUREMENTS_LOG
+
 - **Schema:** STATUS
 - **Purpose:** Tracks processing state for measurements from various plugins
 - **Columns:**
@@ -107,6 +116,7 @@ The init scope is the foundational setup that creates the minimum necessary infr
 - **Permissions:** DTAGENT_VIEWER: SELECT, INSERT, UPDATE, DELETE
 
 ### EXPORT_STATS
+
 - **Schema:** STATUS
 - **Purpose:** Records statistics about exported measurements to Dynatrace
 - **Columns:**
@@ -120,6 +130,7 @@ The init scope is the foundational setup that creates the minimum necessary infr
 - **Permissions:** DTAGENT_VIEWER: SELECT, INSERT, UPDATE, DELETE
 
 ### EVENT_LOG
+
 - **Schema:** STATUS
 - **Purpose:** Stores Snowflake event logs for observability
 - **Type:** Dynamically created - can be:
@@ -146,6 +157,7 @@ The init scope is the foundational setup that creates the minimum necessary infr
 ## Resource Monitor
 
 ### DTAGENT_RS
+
 - **Type:** Resource Monitor
 - **Purpose:** Controls credit consumption of DTAGENT_WH to prevent runaway costs
 - **Configuration:**
@@ -167,6 +179,7 @@ The init scope is the foundational setup that creates the minimum necessary infr
 ## Networking and Secrets
 
 ### DTAGENT_API_KEY
+
 - **Type:** Generic String Secret
 - **Schema:** CONFIG
 - **Purpose:** Stores the API key for Dynatrace API access
@@ -175,6 +188,7 @@ The init scope is the foundational setup that creates the minimum necessary infr
 - **Permissions:** DTAGENT_VIEWER: USAGE
 
 ### DTAGENT_NETWORK_RULE
+
 - **Type:** Network Rule
 - **Schema:** CONFIG
 - **Purpose:** Controls egress network access for external integrations
@@ -186,6 +200,7 @@ The init scope is the foundational setup that creates the minimum necessary infr
 - **Permissions:** DTAGENT_VIEWER: USAGE
 
 ### DTAGENT_API_INTEGRATION
+
 - **Type:** External Access Integration
 - **Purpose:** Enables secure external API communication
 - **Configuration:**
@@ -200,6 +215,7 @@ The init scope is the foundational setup that creates the minimum necessary infr
 ## Procedures
 
 ### SETUP_EVENT_TABLE()
+
 - **Schema:** APP
 - **Purpose:** Dynamically configures event logging based on account setup
 - **Execution Context:** CALLER
@@ -219,9 +235,11 @@ The init scope is the foundational setup that creates the minimum necessary infr
 ## Account-Level Settings
 
 ### Account Parameters Modified
+
 - `ENABLE_UNREDACTED_QUERY_SYNTAX_ERROR`: TRUE (improves error diagnostics)
 
 ### Account Event Table Configuration
+
 - Conditionally set to `DTAGENT_DB.STATUS.EVENT_LOG` (if created as event table)
 
 ---
@@ -231,7 +249,7 @@ The init scope is the foundational setup that creates the minimum necessary infr
 The init scope creates a lightweight, self-contained infrastructure consisting of:
 
 | Category | Count | Key Objects |
-|----------|-------|------------|
+| ---------- | ------- | ------------ |
 | Roles | 2 | DTAGENT_OWNER, DTAGENT_VIEWER |
 | Warehouse | 1 | DTAGENT_WH (XSMALL) |
 | Databases | 1 | DTAGENT_DB |
