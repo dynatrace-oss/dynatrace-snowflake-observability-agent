@@ -114,6 +114,11 @@ Snowflake:
 
 ![Architecture diagram: DSOA database objects, schemas, and roles in Snowflake](assets/dsoa-snowflake-objects.jpg)
 
+**For a comprehensive reference of all database objects created during deployment, see:**
+
+- [Database Schema — Init Scope](DATABASE_SCHEMA_INIT_SCOPE.md) — Objects created by the base initialization
+- [Database Schema — Admin Scope](DATABASE_SCHEMA_ADMIN_SCOPE.md) — Additional objects when admin scope is installed
+
 ### The `APP` schema
 
 This is the main schema maintained by DSOA. It contains two main stored procedures:
