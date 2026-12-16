@@ -66,8 +66,8 @@ UPDATE DTAGENT_DB.CONFIG.CONFIGURATIONS
 SET VALUE = 'true' 
 WHERE PATH = 'plugins.<plugin_name>.is_disabled';
 
--- Step 2: Suspend all tasks associated with the plugin
-CALL DTAGENT_DB.CONFIG.UPDATE_PLUGIN_SCHEDULE('<plugin_name>');
+-- Step 2: Update task schedules to match configuration
+call DTAGENT_DB.CONFIG.UPDATE_ALL_PLUGINS_SCHEDULE();
 
 -- Step 3: Verify the task is suspended
 DESCRIBE TASK DTAGENT_DB.APP.TASK_DTAGENT_<PLUGIN_NAME_UPPERCASE>;
@@ -80,13 +80,13 @@ UPDATE DTAGENT_DB.CONFIG.CONFIGURATIONS
 SET VALUE = 'true' 
 WHERE PATH = 'plugins.query_history.is_disabled';
 
-CALL DTAGENT_DB.CONFIG.UPDATE_PLUGIN_SCHEDULE('query_history');
+call DTAGENT_DB.CONFIG.UPDATE_ALL_PLUGINS_SCHEDULE();
 
 -- Verify (look for "state": "suspended")
 DESCRIBE TASK DTAGENT_DB.APP.TASK_DTAGENT_QUERY_HISTORY;
 ```
 
-**Note on plugins with auxiliary tasks:** Some plugins have multiple tasks (e.g., `snowpipes` has `TASK_DTAGENT_SNOWPIPES` and `TASK_DTAGENT_SNOWPIPES_HISTORY`). The `UPDATE_PLUGIN_SCHEDULE` procedure handles all of them automatically.
+**Note on plugins with auxiliary tasks:** Some plugins have multiple tasks (e.g., `snowpipes` has `TASK_DTAGENT_SNOWPIPES` and `TASK_DTAGENT_SNOWPIPES_HISTORY`). The `UPDATE_ALL_PLUGINS_SCHEDULE` procedure handles all of them automatically.
 
 ### Enable a Plugin
 
@@ -102,8 +102,8 @@ UPDATE DTAGENT_DB.CONFIG.CONFIGURATIONS
 SET VALUE = 'false' 
 WHERE PATH = 'plugins.<plugin_name>.is_disabled';
 
--- Step 2: Resume all tasks associated with the plugin
-CALL DTAGENT_DB.CONFIG.UPDATE_PLUGIN_SCHEDULE('<plugin_name>');
+-- Step 2: Update task schedules to match configuration
+call DTAGENT_DB.CONFIG.UPDATE_ALL_PLUGINS_SCHEDULE();
 
 -- Step 3: Verify the task is resumed
 DESCRIBE TASK DTAGENT_DB.APP.TASK_DTAGENT_<PLUGIN_NAME_UPPERCASE>;
@@ -115,7 +115,7 @@ DESCRIBE TASK DTAGENT_DB.APP.TASK_DTAGENT_<PLUGIN_NAME_UPPERCASE>;
 DELETE FROM DTAGENT_DB.CONFIG.CONFIGURATIONS 
 WHERE PATH = 'plugins.query_history.is_disabled';
 
-CALL DTAGENT_DB.CONFIG.UPDATE_PLUGIN_SCHEDULE('query_history');
+call DTAGENT_DB.CONFIG.UPDATE_ALL_PLUGINS_SCHEDULE();
 
 -- Verify (look for "state": "started")
 DESCRIBE TASK DTAGENT_DB.APP.TASK_DTAGENT_QUERY_HISTORY;
@@ -166,21 +166,44 @@ To adjust the credit quota for the agent's resource monitor:
 ```sql
 -- Step 1: Update the configuration with the new quota (in credits)
 UPDATE DTAGENT_DB.CONFIG.CONFIGURATIONS 
-SET VALUE = '<new_quota>' 
+SET VALUE = <new_quota> 
 WHERE PATH = 'core.snowflake.resource_monitor.credit_quota';
 
--- Step 2: Apply the new quota to the resource monitor
-CALL DTAGENT_DB.CONFIG.P_UPDATE_RESOURCE_MONITOR(<new_quota>);
+-- Step 2: Apply all configuration changes (including the credit quota)
+CALL DTAGENT_DB.CONFIG.UPDATE_FROM_CONFIGURATIONS();
 ```
 
-#### Example: Set credit quota to 100 credits per month
+#### Example: Set credit quota to 100 credits
 
 ```sql
 UPDATE DTAGENT_DB.CONFIG.CONFIGURATIONS 
-SET VALUE = '100' 
+SET VALUE = 100 
 WHERE PATH = 'core.snowflake.resource_monitor.credit_quota';
 
-CALL DTAGENT_DB.CONFIG.P_UPDATE_RESOURCE_MONITOR(100);
+CALL DTAGENT_DB.CONFIG.UPDATE_FROM_CONFIGURATIONS();
 ```
 
 **Note:** Direct Snowflake modifications may be overwritten on the next agent deployment. For persistent changes, update the configuration as shown above.
+
+### Querying cost per plugin
+
+To estimate the costs of a plugin execute the following DQL query in Notebooks
+
+```dql
+fetch logs
+  | filter db.system == "snowflake"
+  | filter dsoa.run.context == "query_history"
+  | filter matchesPattern(db.query.text,
+      """'call DTAGENT' ('_' LD:tag)?  '_DB.APP.DTAGENT(ARRAY_CONSTRUCT(' ARRAY{SQS:plugin_name ', '?}{1,}:plugin_names '))'""")
+  | parse `db.query.text`, """'call DTAGENT' ('_' LD:env_tag)?  '_DB.APP.DTAGENT(ARRAY_CONSTRUCT(' ARRAY{SQS:plugin_name ', '?}{1,}:plugin_names '))'"""
+  | fieldsAdd account = coalesce(deployment.environment.name, deployment.environment)
+  | fieldsAdd credits = coalesce(toDouble(snowflake.credits.attributed_compute), 0)
+                      + coalesce(toDouble(snowflake.credits.cloud_services), 0)
+  // a single call can run several plugins, so split its credits evenly between them
+  | fieldsAdd credits_per_plugin = credits / arraySize(plugin_names)
+  | expand plugin_name_and_context = plugin_names
+  | fieldsAdd plugin = splitString(plugin_name_and_context, ":")[0]
+  | makeTimeseries credits = sum(credits_per_plugin, default: 0),
+      by: { account, plugin },
+      interval: 1d
+```

@@ -132,7 +132,8 @@ The init scope is the foundational setup that creates the minimum necessary infr
 ### EVENT_LOG
 
 - **Schema:** STATUS
-- **Purpose:** Stores Snowflake event logs for observability
+- **Purpose:** Stores Snowflake event logs for observability.
+- **Notes:** The init script discovers the existing configuration. If the user has the event table already defined, it is enough to have a view referencing the event table. The view needs to be called EVENT_LOG, be in the STATUS schema and have columns enumerated below.
 - **Type:** Dynamically created - can be:
   - Event table (if account supports it and no DB-level overrides exist)
   - Regular table (if DB-level event table overrides are found)

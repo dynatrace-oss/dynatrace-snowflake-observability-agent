@@ -250,9 +250,9 @@ The admin scope procedures depend on configuration entries in `CONFIG.CONFIGURAT
 
 ### MANAGE GRANTS Privilege
 
-- The `MANAGE GRANTS` privilege is restricted to DTAGENT_ADMIN role
-- It allows DTAGENT_ADMIN to grant privileges to DTAGENT_VIEWER on monitored objects
-- The privilege is scoped to discovered/configured resources only
+- The `MANAGE GRANTS` privilege is granted to DTAGENT_ADMIN role
+- DTAGENT_ADMIN can grant privileges on any object in the account
+- Configuration patterns (`include`/`exclude`) control which objects procedures attempt to grant on
 - Cannot grant ACCOUNTADMIN or other system-level roles
 
 ### Scheduled Task Execution
@@ -265,7 +265,8 @@ The admin scope procedures depend on configuration entries in `CONFIG.CONFIGURAT
 ### Configuration-Driven Discovery
 
 - Discovery scope is controlled via configuration entries
-- Inclusion/exclusion patterns in CONFIG.CONFIGURATIONS prevent over-granting
+- Inclusion/exclusion patterns in CONFIG.CONFIGURATIONS guide which objects procedures target
+- **Important:** Database-level include patterns grant privileges on all objects in the database, even if narrower schema-level exclusions are configured — exclusions only filter at schema and table levels, not at the database level
 - Procedures validate FQN formats before attempting grants
 - Errors are logged but don't stop task execution
 
