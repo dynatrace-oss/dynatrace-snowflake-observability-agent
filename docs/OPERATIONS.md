@@ -183,8 +183,6 @@ WHERE PATH = 'core.snowflake.resource_monitor.credit_quota';
 CALL DTAGENT_DB.CONFIG.UPDATE_FROM_CONFIGURATIONS();
 ```
 
-**Note:** Direct Snowflake modifications may be overwritten on the next agent deployment. For persistent changes, update the configuration as shown above.
-
 ### Querying cost per plugin
 
 To estimate the costs of a plugin execute the following DQL query in Notebooks
