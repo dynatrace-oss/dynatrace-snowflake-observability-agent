@@ -207,3 +207,4 @@ fetch logs
       by: { account, plugin },
       interval: 1d
 ```
+**Note:** The query does not count credits consumed while warehouse is idle.
