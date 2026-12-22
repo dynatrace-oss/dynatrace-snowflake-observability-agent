@@ -342,7 +342,7 @@ run_sanity_checks() {
             -o -path "source/fields/signal_fields/anomaly.yaml" \
             -o -path "source/fields/signal_fields/dsoa*.yaml" \
             -o -path "source/fields/signal_fields/observed_timestamp.yaml" \
-            -o -path "source/fields/resource_fields/dsoa.yaml" \
+            -o -path "source/fields/resource_fields/dsoa_resource.yaml" \
             -o -path "source/fields/resource_fields/snowflake_resource.yaml" \
             -o -path "source/model/snowflake/*.yaml" \
             -o -path "source/model/snowflake/logs/*.yaml" \

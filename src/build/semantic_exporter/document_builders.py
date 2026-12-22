@@ -60,7 +60,7 @@ class DocumentBuilder:
     def build_resource_fields_yaml(
         self, resource_entries: Dict[str, Any], counters: Dict[str, int]
     ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        """Build resource_fields/snowflake_resource.yaml and resource_fields/dsoa_resource.yaml.
+        """Build resource_fields/snowflake_resource.yaml, dsoa_resource.yaml and deployment.yaml.
 
         Ref entries (``semdict == "ref"``) are intentionally excluded from both output files.
         They belong exclusively in the ``i.dsoa_resource`` interface (emitted by
@@ -73,14 +73,14 @@ class DocumentBuilder:
             counters:         Mutable export counters dict, updated in-place.
 
         Returns:
-            Tuple of (snowflake_resource_doc, dsoa_resource_doc).
+            Tuple of (snowflake_resource_doc, dsoa_resource_doc, deployment_resource_doc).
         """
-        # Route to dsoa.yaml: DSOA/deployment-namespaced fields only.
+        # deployment.* is kept apart from dsoa.*: the ``deployment`` group is shared with the SD team
+        # (it also holds their deployment.release_* fields), so it lives in its own file.
         # Refs go ONLY to the interface (already in build_interfaces_yaml) — never to field files.
-        dsoa_keys = {
-            k: v for k, v in resource_entries.items() if (k.startswith("dsoa.") or k.startswith("deployment.")) and v["semdict"] != "ref"
-        }
-        snowflake_keys = {k: v for k, v in resource_entries.items() if k not in dsoa_keys and v["semdict"] != "ref"}
+        dsoa_keys = {k: v for k, v in resource_entries.items() if k.startswith("dsoa.") and v["semdict"] != "ref"}
+        deployment_keys = {k: v for k, v in resource_entries.items() if k.startswith("deployment.") and v["semdict"] != "ref"}
+        snowflake_keys = {k: v for k, v in resource_entries.items() if k not in dsoa_keys and k not in deployment_keys and v["semdict"] != "ref"}
 
         sf_groups: Dict[str, Dict[str, Any]] = {}
         for key in sorted(snowflake_keys):
@@ -108,6 +108,11 @@ class DocumentBuilder:
             dsoa_attrs.append(EntryDiscoverer.build_attribute_node(key, dsoa_keys[key], counters, self._no_display_name))
             counters["resource_fields"] += 1
 
+        deployment_attrs = []
+        for key in sorted(deployment_keys):
+            deployment_attrs.append(EntryDiscoverer.build_attribute_node(key, deployment_keys[key], counters, self._no_display_name))
+            counters["resource_fields"] += 1
+
         return (
             {"groups": sf_group_list},
             {
@@ -116,8 +121,19 @@ class DocumentBuilder:
                         "id": "dsoa",
                         "type": "resource",
                         "title": "Dynatrace Snowflake Observability Agent resource fields",
-                        "brief": "Resource-level Dynatrace Snowflake Observability Agent execution metadata and deployment context.",
+                        "brief": "Resource-level Dynatrace Snowflake Observability Agent execution metadata.",
                         "attributes": dsoa_attrs,
+                    }
+                ]
+            },
+            {
+                "groups": [
+                    {
+                        "id": "deployment",
+                        "type": "resource",
+                        "title": "Deployment fields",
+                        "brief": "Attributes for keeping track of deployed products.",
+                        "attributes": deployment_attrs,
                     }
                 ]
             },

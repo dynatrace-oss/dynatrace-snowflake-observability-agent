@@ -1002,7 +1002,7 @@ class TestExportPipelineMock:
         # Use a minimal fixture pointing to just the mock file
         _, entries = exporter._parse_file("mock_plugin", MOCK_FIXTURE)
         resource_entries = {k: v for k, v in entries.items() if v["classification"] == "resource"}
-        sf_doc, _dsoa_doc = exporter._build_resource_fields_yaml(resource_entries)
+        sf_doc, _dsoa_doc, _deployment_doc = exporter._build_resource_fields_yaml(resource_entries)
         assert "groups" in sf_doc
         # snowflake.warehouse.name (dimension) and snowflake.warehouse.size (attr+resource override)
         # should both appear in snowflake.warehouse group
@@ -1076,7 +1076,7 @@ class TestExportPipelineMock:
         assert RESOURCE_ATTRIBUTE_KEYS.issubset(interface_keys)
 
     def test_dsoa_resource_file_has_dsoa_fields(self, tmp_path):
-        """resource_fields/dsoa_resource.yaml only has dsoa./deployment. keys (no ref: nodes).
+        """resource_fields/dsoa_resource.yaml only has dsoa. keys (no ref: nodes).
 
         Refs belong exclusively in the i.dsoa_resource interface (interfaces_dsoa.yaml).
         Field definition files must contain only ``id:`` blocks — never ``ref:`` nodes.
@@ -1091,7 +1091,7 @@ class TestExportPipelineMock:
         exporter = SemanticExporter(repo_root=REPO_ROOT, output_dir=out_dir)
         _, entries = exporter._parse_file("mock_plugin", MOCK_FIXTURE)
         resource_entries = {k: v for k, v in entries.items() if v["classification"] == "resource"}
-        _sf_doc, dsoa_doc = exporter._build_resource_fields_yaml(resource_entries)
+        _sf_doc, dsoa_doc, _deployment_doc = exporter._build_resource_fields_yaml(resource_entries)
         # The dsoa group always exists in the doc structure, even if attrs list is empty
         assert "groups" in dsoa_doc
         assert dsoa_doc["groups"][0]["id"] == "dsoa"
@@ -1099,6 +1099,19 @@ class TestExportPipelineMock:
         all_attrs = [a for g in dsoa_doc["groups"] for a in g.get("attributes", [])]
         for attr in all_attrs:
             assert "ref" not in attr, f"ref: node {attr!r} must not appear in dsoa_resource.yaml field file"
+            assert attr["id"].startswith("dsoa."), f"{attr['id']} belongs in deployment.yaml, not dsoa_resource.yaml"
+
+    def test_deployment_fields_go_to_deployment_group(self, tmp_path):
+        """deployment.* resource fields are emitted in the ``deployment`` group, never in ``dsoa``."""
+        exporter = SemanticExporter(repo_root=REPO_ROOT, output_dir=tmp_path / "out")
+        _, entries = exporter._parse_file("_core", REPO_ROOT / "src" / "dtagent.conf" / "instruments-def.yml")
+        resource_entries = {k: v for k, v in entries.items() if v["classification"] == "resource"}
+        _sf_doc, dsoa_doc, deployment_doc = exporter._build_resource_fields_yaml(resource_entries)
+        (group,) = deployment_doc["groups"]
+        assert group["id"] == "deployment"
+        assert group["type"] == "resource"
+        assert {a["id"] for a in group["attributes"]} >= {"deployment.environment", "deployment.environment.name", "deployment.environment.tag"}
+        assert not any(a["id"].startswith("deployment.") for g in dsoa_doc["groups"] for a in g["attributes"])
 
     def test_metric_model_has_model_envelope(self, tmp_path):
         """Metric model file has model: envelope (not groups: at top level)."""
@@ -2545,6 +2558,13 @@ class TestBuildOwnersEntries:
         )
         assert "source/fields/resource_fields/dsoa_resource.yaml" in entries
         assert "source/fields/resource_fields/dsoa.yaml" not in entries
+
+    def test_deployment_resource_file_always_owned(self, tmp_path):
+        """deployment.yaml is SD-shared, so OWNERS lists it regardless of the generated groups."""
+        exporter = self._make_exporter(tmp_path)
+        entries = exporter._build_owners_entries(signal_group_ids=[], resource_group_ids=[], plugin_names=[])
+        assert "source/fields/resource_fields/deployment.yaml" in entries
+        assert "source/fields/resource_fields/dsoa_resource.yaml" not in entries
 
 
 ##endregion

@@ -32,7 +32,7 @@ dimensions:
     __semdict: deprecated-alias
     __stability: deprecated
     __otel_replacement: deployment.environment.name
-    displayName: Snowflake deployment environment
+    displayName: Deployment environment
     __interface_note:
       "User-configured deployment environment label, for example, 'PROD', 'STG', or 'DEV'. Set via 'core.snowflake.deployment_environment'."
     __semdict_note: >-
@@ -42,12 +42,12 @@ dimensions:
     __description: >-
       Deprecated alias for deployment.environment.name. The deployment environment, for example, production, staging, or development. Will
       be removed in release 1.3.0.
-    __example: "PROD"
+    __example: "production"
     __type: string
   deployment.environment.name:
     __stability: stable
     __semdict: otel-dsoa
-    displayName: Snowflake deployment environment name
+    displayName: Deployment environment name
     __semdict_note: >-
       OTel Semantic Conventions stable canonical name (since v1.26). Dynatrace Snowflake Observability Agent co-emits this alongside the
       deprecated `deployment.environment` during the migration window. Operators should migrate DQL queries to filter by this key.
@@ -57,7 +57,7 @@ dimensions:
     __description: >-
       The deployment environment name (OTel semconv canonical field), for example, production, staging, or development. Emitted alongside
       deployment.environment during the deprecation window.
-    __example: "PROD"
+    __example: "production"
     __type: string
   deployment.environment.tag:
     __stability: stable
